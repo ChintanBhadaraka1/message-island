@@ -32,8 +32,11 @@ chmod +x "$ISLAND_PROFILE/bin/xdg-open"; export PATH="$ISLAND_PROFILE/bin:$PATH"
 "$app" & p=$!
 check 'the setup view opens on the first start' 'until_ok "[ \$HEIGHT -gt 350 ]"'
 sleep 0.5; picture setup
-size
-xdotool mousemove $((X + 141)) $((Y + HEIGHT - 91)) click 1; sleep 0.8; away
+size; move $((X + 74)) $((Y + HEIGHT - 91)); xdotool click 1
+check 'Try it shows a sample message' 'until_ok "[ \$WIDTH = 416 ]"'
+away
+check 'and then the setup view comes back' 'until_ok "[ \$HEIGHT -gt 350 ]" 100'
+sleep 0.5; size; move $((X + 160)) $((Y + HEIGHT - 91)); xdotool click 1; sleep 0.8; away
 check 'Done closes it, and nothing is left on the screen' 'until_ok "[ \$WIDTH = 0 ]"'
 check 'the choice is saved' 'grep -q "ready = on" "$ISLAND_PROFILE/settings.txt"'
 

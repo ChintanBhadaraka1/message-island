@@ -123,6 +123,8 @@ Check 'a second message comes too' (Wait-Until { (Width) -eq 416 })
 Start-Sleep -Milliseconds 500; Picture 'group'
 Check 'it shrinks to a pill' (Wait-Until { $w = Width; $w -gt 0 -and $w -lt 160 } 100)
 Picture 'pill'
+$p.Refresh()
+Tell ("While the pill is shown: {0:N1} MB of RAM, of which {1:N1} MB its own" -f ($p.WorkingSet64 / 1MB), ($p.PrivateMemorySize64 / 1MB))
 Point $middle 22
 Check 'pointing at it opens the list' (Wait-Until { (Width) -eq 436 })
 Start-Sleep -Milliseconds 700; Picture 'list'

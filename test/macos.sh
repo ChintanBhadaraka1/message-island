@@ -15,6 +15,15 @@ for w in list where w["kCGWindowOwnerPID"] as? Int == pid {
 }
 S
 swiftc -o "$ISLAND_PROFILE/window" "$ISLAND_PROFILE/window.swift"
+# First at rest, with the setup done and no message
+echo "ready = on" > "$ISLAND_PROFILE/settings.txt"
+"$app" & p=$!
+sleep 8
+seconds() { ps -o cputime= -p $1 | awk -F: '{ print ($1 * 60 + $2) * 100 }'; }
+a=$(seconds $p); sleep 20; b=$(seconds $p)
+echo "::notice::Mac at rest: $(( $(ps -o rss= -p $p) / 1024 )) MB of RAM, $((b - a)) hundredths of a second of processor time in 20 seconds"
+kill $p; wait $p || true
+
 "$app" --demo & p=$!
 sleep 6
 kill -0 $p || { echo "FAILED: the island quit by itself"; exit 1; }
@@ -22,6 +31,6 @@ found=$("$ISLAND_PROFILE/window" $p); echo "windows (layer, x, y, width, height,
 echo "$found" | awk '$4 > 100 && $5 < 200 { mid = $2 + $4 / 2 - $6 / 2; if (mid < 0) mid = -mid; if ($1 >= 25 && mid <= 2) ok = 1 } END { exit !ok }' \
   || { echo "FAILED: the island is not at the top in the middle"; kill $p; exit 1; }
 echo "ok: the island is in the middle, above other windows"
-echo "RAM: $(( $(ps -o rss= -p $p) / 1024 )) MB"
+echo "::notice::Mac, showing a message: $(( $(ps -o rss= -p $p) / 1024 )) MB"
 a=$(ps -o cputime= -p $p); sleep 3; echo "CPU time: $a, 3 seconds later $(ps -o cputime= -p $p)"
 kill $p
