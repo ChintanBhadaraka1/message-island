@@ -263,14 +263,15 @@ impl Native {
         answer.map(|a| String::from_utf8_lossy(&a.value).into_owned()).unwrap_or_default()
     }
 
+    fn is_teams(&self, window: Window) -> bool {
+        let title = self.title(window);
+        title.contains("Microsoft Teams") || title.contains("Teams for Linux")
+    }
+
     /// Asks the window manager to bring Teams to the front. False: there is no such window that we can see.
     fn bring_teams(&self) -> bool {
         let all = self.numbers(self.root, self.atoms._NET_CLIENT_LIST_STACKING);
-        let is_teams = |w: &&Window| {
-            let title = self.title(**w);
-            title.contains("Microsoft Teams") || title.contains("Teams for Linux")
-        };
-        let Some(teams) = all.iter().rev().find(is_teams) else { return false };
+        let Some(teams) = all.iter().rev().find(|w| self.is_teams(**w)) else { return false };
         let ask = ClientMessageEvent::new(32, *teams, self.atoms._NET_ACTIVE_WINDOW, [2, x11rb::CURRENT_TIME, 0, 0, 0]);
         let to = EventMask::SUBSTRUCTURE_REDIRECT | EventMask::SUBSTRUCTURE_NOTIFY;
         self.x.send_event(false, self.root, to, ask).is_ok() && self.x.flush().is_ok()
@@ -627,6 +628,17 @@ pub fn bring_teams() {
         open_page("https://teams.microsoft.com/");
     }
 }
+
+/// Whether the window in front shows Teams.
+pub fn teams_in_front() -> bool {
+    ISLAND.with_borrow(Clone::clone).is_some_and(|d| {
+        let native = d.native();
+        native.front.get() != 0 && native.is_teams(native.front.get())
+    })
+}
+
+/// Nothing to clean up at the end.
+pub fn leave() {}
 
 /// Minutes since midnight on this computer's clock.
 pub fn minutes_today() -> u32 {

@@ -123,6 +123,41 @@ export component Button inherits Rectangle {
     accessible-label: root.text;
 }
 
+// A line that is on or off.
+export component Switch inherits Rectangle {
+    in property <string> text;
+    in property <bool> on;
+    in property <bool> active: true;
+    callback clicked;
+    height: 22px;
+    min-width: 34px + 9px + label.preferred-width;
+    TouchArea {
+        enabled: root.active;
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+    Rectangle {
+        x: 0;
+        width: 34px;
+        height: 20px;
+        border-radius: 10px;
+        background: root.on ? Theme.sea : Theme.fill2;
+        animate background { duration: 120ms; }
+        Rectangle {
+            x: root.on ? 17px : 3px;
+            width: 14px;
+            height: 14px;
+            border-radius: 7px;
+            background: root.on ? Theme.on-sea : Theme.soft;
+            animate x { duration: Theme.calm ? 0ms : 120ms; }
+        }
+    }
+    label := Line { x: 43px; text: root.text; size: 12.5px; weight: 500; height: 22px; }
+    accessible-role: switch;
+    accessible-label: root.text;
+    accessible-checked: root.on;
+}
+
 // A round button with a sign.
 export component SignButton inherits Rectangle {
     in property <string> name;

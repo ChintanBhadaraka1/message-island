@@ -1,6 +1,8 @@
 //! Where messages come from. Each system has its own file, which follows the notifications and hands over those from
 //! Teams. Nothing here knows about the interface, and nothing here writes texts to the disk or to a log.
 
+#[cfg(any(test, target_os = "macos"))]
+mod banners;
 pub mod teams;
 
 #[cfg(target_os = "linux")]
@@ -14,6 +16,8 @@ mod system;
 mod system;
 
 pub use system::Source;
+#[cfg(target_os = "macos")]
+pub use system::ask;
 use teams::Message;
 
 /// A notification as the system gives it.
@@ -35,8 +39,8 @@ pub struct Raw {
 /// What a source tells, from its own thread.
 #[derive(Clone, Debug, PartialEq)]
 pub enum News {
-    /// Messages from before the start. Linux and macOS keep no list that could be read.
-    #[cfg_attr(not(windows), allow(dead_code))]
+    /// Messages from before the start. Linux keeps no list that could be read.
+    #[cfg_attr(target_os = "linux", allow(dead_code))]
     Found(Vec<Message>),
     /// New ones, oldest first
     Arrived(Vec<Message>),
@@ -51,7 +55,7 @@ pub enum News {
 pub enum Access {
     Allowed,
     /// The person has to allow it in the system's settings.
-    #[cfg_attr(not(windows), allow(dead_code))]
+    #[cfg_attr(target_os = "linux", allow(dead_code))]
     Denied,
     /// It can't work right now. The source keeps trying.
     Broken,
