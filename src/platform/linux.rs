@@ -208,7 +208,13 @@ impl Native {
     }
 
     /// Turns the shortcuts on or off. One that another app has taken simply doesn't work.
-    pub fn set_shortcuts(&self, on: bool) {
+    pub fn set_shortcuts(&self, on: bool) -> [&'static str; 2] {
+        self.change_shortcuts(on);
+        // Under Wayland they only reach us while an app of the X11 kind is in front, so don't promise them there.
+        let wayland = std::env::var_os("WAYLAND_DISPLAY").is_some_and(|d| !d.is_empty());
+        if self.key.get() == 0 || wayland { ["", ""] } else { ["Ctrl+Alt+M", "Ctrl+Alt+Shift+M"] }
+    }
+    fn change_shortcuts(&self, on: bool) {
         if on == (self.key.get() != 0) {
             return;
         }
@@ -667,7 +673,11 @@ fn startup_file() -> std::path::PathBuf {
     config_folder().join("autostart").join("message-island.desktop")
 }
 pub fn starts_at_login() -> bool {
-    startup_file().exists()
+    // The settings of the desktop can turn it off without deleting the file.
+    std::fs::read_to_string(startup_file()).is_ok_and(|text| {
+        let off = |l: &str| matches!(l.replace(' ', "").as_str(), "Hidden=true" | "X-GNOME-Autostart-enabled=false");
+        !text.lines().any(off)
+    })
 }
 pub fn set_starts_at_login(on: bool) {
     let file = startup_file();

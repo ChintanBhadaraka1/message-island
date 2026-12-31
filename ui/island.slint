@@ -138,6 +138,7 @@ export component Island inherits Window {
                     pointed: hover.has-hover;
                     clicked => { root.card-clicked(); }
                     closed => { root.card-closed(); }
+                    menu => { root.menu(); }
                 }
             }
             Layer {
@@ -156,6 +157,7 @@ export component Island inherits Window {
                     clear => { root.clear(); }
                     pause => { root.pause(); }
                     menu => { root.gear(); }
+                    right-clicked => { root.menu(); }
                 }
             }
             Layer {

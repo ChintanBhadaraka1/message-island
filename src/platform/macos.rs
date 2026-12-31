@@ -2,7 +2,7 @@
 //! bar and has no Dock icon.
 
 use super::{Area, Item, Signal, desktop::Bgra, desktop::Desktop};
-use objc2::rc::Retained;
+use objc2::rc::{Retained, autoreleasepool};
 use objc2::runtime::{AnyClass, AnyObject, NSObject};
 use objc2::{AnyThread, ClassType, DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
 use objc2_app_kit::*;
@@ -284,8 +284,9 @@ impl Native {
     pub fn full_screen(&self) -> bool {
         false
     }
-    pub fn set_shortcuts(&self, on: bool) {
+    pub fn set_shortcuts(&self, on: bool) -> [&'static str; 2] {
         grab_keys(on);
+        if on { ["Control+Option+M", "Control+Option+Shift+M"] } else { ["", ""] }
     }
 
     pub fn scale(&self) -> f32 {
@@ -353,16 +354,22 @@ impl Native {
 
     /// Handles everything that has arrived. False: time to quit.
     pub fn handle_events(&self, _: &Desktop) -> bool {
-        let past = NSDate::distantPast();
-        while let Some(e) = self.next_event(&past, true) {
-            self.app.sendEvent(&e);
-        }
+        // This loop stands in for AppKit's own, which also frees what is left over after each round.
+        autoreleasepool(|_| {
+            let past = NSDate::distantPast();
+            while let Some(e) = self.next_event(&past, true) {
+                self.app.sendEvent(&e);
+            }
+        });
         true
     }
     /// Sleeps until something happens.
     pub fn wait(&self, limit: Option<Duration>) {
-        let until = limit.map_or_else(NSDate::distantFuture, |d| NSDate::dateWithTimeIntervalSinceNow(d.as_secs_f64()));
-        self.next_event(&until, false);
+        autoreleasepool(|_| {
+            let until =
+                limit.map_or_else(NSDate::distantFuture, |d| NSDate::dateWithTimeIntervalSinceNow(d.as_secs_f64()));
+            self.next_event(&until, false);
+        });
     }
     pub fn next_frame(&self) {
         std::thread::sleep(Duration::from_millis(13));
@@ -663,7 +670,12 @@ pub fn set_starts_at_login(on: bool) {
     }
 }
 fn write_startup(file: &std::path::Path) -> std::io::Result<()> {
-    let exe = std::env::current_exe()?.to_string_lossy().replace('&', "&amp;").replace('<', "&lt;");
+    let exe = std::env::current_exe()?;
+    if exe.to_string_lossy().contains("/AppTranslocation/") {
+        // macOS runs a downloaded app from a passing place until it was moved
+        return Err(std::io::Error::other("move the app to Applications first"));
+    }
+    let exe = exe.to_string_lossy().replace('&', "&amp;").replace('<', "&lt;");
     if let Some(folder) = file.parent() {
         std::fs::create_dir_all(folder)?;
     }

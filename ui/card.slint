@@ -23,6 +23,7 @@ export component Card inherits Rectangle {
     in property <float> arrive: 1; // 0 to 1 when the text has just changed
     callback clicked;
     callback closed;
+    callback menu;
 
     width: 372px;
     height: max(64px, column.preferred-height + 24px);
@@ -31,6 +32,11 @@ export component Card inherits Rectangle {
         enabled: root.active;
         mouse-cursor: pointer;
         clicked => { root.clicked(); }
+        pointer-event(e) => {
+            if (e.kind == PointerEventKind.up && e.button == PointerEventButton.right) {
+                root.menu();
+            }
+        }
     }
     Avatar {
         x: 14px;

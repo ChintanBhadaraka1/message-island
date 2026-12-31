@@ -191,16 +191,27 @@ impl Native {
     }
 
     /// Turns the shortcuts on or off. One that another app has taken simply doesn't work.
-    pub fn set_shortcuts(&self, on: bool) {
+    pub fn set_shortcuts(&self, on: bool) -> [&'static str; 2] {
+        // On some keyboards, such as the German one, AltGr+M writes a letter, and for Windows that is Ctrl+Alt+M.
+        let taken = writes_with_altgr(b'M');
         // SAFETY: our own window.
         unsafe {
             UnregisterHotKey(self.hwnd, KEY_LIST);
             UnregisterHotKey(self.hwnd, KEY_PAUSE);
             if on {
                 let keys = MOD_CONTROL | MOD_ALT | MOD_NOREPEAT;
-                RegisterHotKey(self.hwnd, KEY_LIST, keys, b'M' as u32);
-                RegisterHotKey(self.hwnd, KEY_PAUSE, keys | MOD_SHIFT, b'M' as u32);
+                if taken {
+                    RegisterHotKey(self.hwnd, KEY_LIST, keys | MOD_SHIFT, b'M' as u32);
+                } else {
+                    RegisterHotKey(self.hwnd, KEY_LIST, keys, b'M' as u32);
+                    RegisterHotKey(self.hwnd, KEY_PAUSE, keys | MOD_SHIFT, b'M' as u32);
+                }
             }
+        }
+        match (on, taken) {
+            (false, _) => ["", ""],
+            (true, true) => ["Ctrl+Alt+Shift+M", ""],
+            (true, false) => ["Ctrl+Alt+M", "Ctrl+Alt+Shift+M"],
         }
     }
 
@@ -589,6 +600,20 @@ impl Drop for Native {
     }
 }
 
+/// Whether this key together with AltGr writes something on the keyboard that is in use.
+fn writes_with_altgr(key: u8) -> bool {
+    let mut state = [0u8; 256];
+    (state[VK_CONTROL as usize], state[VK_MENU as usize]) = (0x80, 0x80);
+    let mut text = [0u16; 8];
+    // SAFETY: the buffers have the sizes that Windows is told. Flag 4 leaves the state of the keyboard as it is.
+    let count = unsafe {
+        let layout = GetKeyboardLayout(0);
+        let scan = MapVirtualKeyExW(key as u32, MAPVK_VK_TO_VSC, layout);
+        ToUnicodeEx(key as u32, scan, state.as_ptr(), text.as_mut_ptr(), text.len() as i32, 4, layout)
+    };
+    count != 0 && text[0] >= 32
+}
+
 /// Another app came to the front.
 unsafe extern "system" fn other_window(_: HWINEVENTHOOK, _: u32, _: HWND, _: i32, _: i32, _: u32, _: u32) {
     let island = ISLAND.try_with(|i| i.try_borrow().ok().and_then(|i| i.clone())).ok().flatten();
@@ -707,8 +732,10 @@ pub fn bring_teams() {
     let mut found = Found::default();
     // SAFETY: the callback gets a pointer to `found`, which lives through the call.
     unsafe { EnumWindows(Some(look_at), (&raw mut found) as LPARAM) };
-    let hwnd = found.app.or(found.page);
-    let Some(hwnd) = hwnd else { return open("msteams:") };
+    let Some(hwnd) = found.app.or(found.page) else {
+        // Without the app, Windows would ask what to open this with.
+        return if has_teams() { open("msteams:") } else { open_page("https://teams.microsoft.com/") };
+    };
     // SAFETY: a window that existed a moment ago; if it's gone, the calls do nothing.
     unsafe {
         if IsIconic(hwnd) != 0 {
@@ -718,13 +745,39 @@ pub fn bring_teams() {
     }
 }
 
-/// Whether the window in front is the Teams app.
+/// Whether an app is installed that opens addresses of Teams.
+fn has_teams() -> bool {
+    let (path, name) = (wide("msteams"), wide("URL Protocol"));
+    let mut key = null_mut();
+    // SAFETY: opens a key and closes it again.
+    unsafe {
+        let there = RegOpenKeyExW(HKEY_CLASSES_ROOT, path.as_ptr(), 0, KEY_READ, &mut key) == ERROR_SUCCESS
+            && RegQueryValueExW(key, name.as_ptr(), null(), null_mut(), null_mut(), null_mut()) == ERROR_SUCCESS;
+        if !key.is_null() {
+            RegCloseKey(key);
+        }
+        there
+    }
+}
+
+/// Whether the window in front shows Teams, the app or the website.
 pub fn teams_in_front() -> bool {
-    // SAFETY: asks for a window, which `program_of` handles also when it's gone.
-    is_teams(&program_of(unsafe { GetForegroundWindow() }))
+    // SAFETY: asks for a window. The two functions below also handle one that is gone.
+    let front = unsafe { GetForegroundWindow() };
+    let program = program_of(front);
+    is_teams(&program) || is_teams_page(&program, &title_of(front))
 }
 fn is_teams(program: &str) -> bool {
     program == "ms-teams.exe" || program == "teams.exe"
+}
+fn is_teams_page(program: &str, title: &str) -> bool {
+    title.contains("Microsoft Teams") && ["msedge.exe", "chrome.exe", "firefox.exe"].contains(&program)
+}
+fn title_of(hwnd: HWND) -> String {
+    let mut text = [0u16; 512];
+    // SAFETY: the buffer has the size that Windows is told.
+    let length = unsafe { GetWindowTextW(hwnd, text.as_mut_ptr(), text.len() as i32) }.max(0) as usize;
+    String::from_utf16_lossy(&text[..length])
 }
 
 /// The first windows of the Teams app, and of Teams in a browser, from front to back.
@@ -743,17 +796,14 @@ unsafe extern "system" fn look_at(hwnd: HWND, found: LPARAM) -> windows_sys::cor
         if IsWindowVisible(hwnd) == 0 || cloaked == 1 {
             return 1; // Teams also keeps hidden windows. (2 is a window on another virtual desktop.)
         }
-        let mut text = [0u16; 512];
-        let length = GetWindowTextW(hwnd, text.as_mut_ptr(), text.len() as i32).max(0) as usize;
-        let title = String::from_utf16_lossy(&text[..length]);
+        let title = title_of(hwnd);
         if title.is_empty() {
             return 1;
         }
         let program = program_of(hwnd);
         if is_teams(&program) {
             found.app = found.app.or(Some(hwnd));
-        } else if title.contains("Microsoft Teams") && ["msedge.exe", "chrome.exe", "firefox.exe"].contains(&&*program)
-        {
+        } else if is_teams_page(&program, &title) {
             found.page = found.page.or(Some(hwnd));
         }
         found.app.is_none() as i32
@@ -786,18 +836,35 @@ const RUN_NAME: &str = "local.message.island";
 pub fn starts_at_login() -> bool {
     let (path, name) = (wide(RUN), wide(RUN_NAME));
     // SAFETY: only asks whether the value exists.
-    unsafe {
+    let there = unsafe {
         RegGetValueW(HKEY_CURRENT_USER, path.as_ptr(), name.as_ptr(), RRF_RT_REG_SZ, null_mut(), null_mut(), null_mut())
             == ERROR_SUCCESS
-    }
+    };
+    there && !is_switched_off()
+}
+
+/// Where Task Manager and Settings note that an app may not start with Windows
+const RUN_OK: &str = r"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run";
+
+fn is_switched_off() -> bool {
+    let (path, name) = (wide(RUN_OK), wide(RUN_NAME));
+    let (mut note, mut size) = ([0u8; 64], 64u32);
+    let to = (&raw mut note).cast();
+    // SAFETY: reads at most 64 bytes into `note`.
+    let done = unsafe {
+        RegGetValueW(HKEY_CURRENT_USER, path.as_ptr(), name.as_ptr(), RRF_RT_REG_BINARY, null_mut(), to, &mut size)
+    };
+    done == ERROR_SUCCESS && size > 0 && note[0] & 1 == 1
 }
 
 pub fn set_starts_at_login(on: bool) {
     let (path, name) = (wide(RUN), wide(RUN_NAME));
     let Ok(exe) = std::env::current_exe() else { return };
     let command = wide(&format!("\"{}\"", exe.display()));
+    let noted = wide(RUN_OK);
     // SAFETY: the texts live through the calls, and the size is that of the text with its end.
     unsafe {
+        RegDeleteKeyValueW(HKEY_CURRENT_USER, noted.as_ptr(), name.as_ptr());
         if on {
             let size = (command.len() * 2) as u32;
             RegSetKeyValueW(HKEY_CURRENT_USER, path.as_ptr(), name.as_ptr(), REG_SZ, command.as_ptr().cast(), size);

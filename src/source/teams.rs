@@ -72,17 +72,37 @@ const SITES: [&str; 6] = [
 
 /// Whether an app id belongs to a browser. Only then a website at the end of a notification can be trusted.
 fn is_browser(app: &str) -> bool {
-    const BROWSERS: [&str; 10] =
-        ["msedge", "chrome", "chromium", "firefox", "brave", "vivaldi", "opera", "edgemac", "arc", "308046b0af4a39cb"];
+    // The last one is Firefox on Windows, which has a number for a name there.
+    const BROWSERS: [&str; 18] = [
+        "msedge",
+        "microsoft-edge",
+        "microsoft.edge",
+        "microsoft edge",
+        "edgemac",
+        "chrome",
+        "chromium",
+        "brave",
+        "vivaldi",
+        "opera",
+        "yandex",
+        "thorium",
+        "whale",
+        "firefox",
+        "librewolf",
+        "zen browser",
+        "company.thebrowser",
+        "308046b0af4a39cb",
+    ];
     BROWSERS.iter().any(|b| app.contains(b))
 }
 
-/// Whether this is the address or the host name of Teams on the web.
+/// Whether this is exactly the website of Teams, such as "teams.microsoft.com" or "https://teams.live.com/". A link to a
+/// meeting is not: anybody can send that, in any app.
 fn is_site(word: &str) -> bool {
     let word = word.trim().to_lowercase();
     let host = word.strip_prefix("https://").unwrap_or(&word);
-    let host = host.split(['/', ':']).next().unwrap_or("");
-    SITES.iter().any(|s| host == *s || host.strip_suffix(s).is_some_and(|sub| sub.ends_with('.')))
+    let host = host.strip_suffix('/').unwrap_or(host);
+    SITES.iter().any(|s| host == *s || host.strip_suffix(s).is_some_and(|sub| sub.ends_with('.') && !sub.contains('/')))
 }
 
 /// A line that only says which website it is, such as "teams.microsoft.com" or "via teams.microsoft.com".
@@ -98,11 +118,13 @@ pub fn read(raw: &Raw) -> Option<Message> {
     let own =
         APPS.iter().any(|a| app.starts_with(a) || app.split_once('_').is_some_and(|(_, rest)| rest.starts_with(a)));
     let mut teams = own || NAMES.contains(&name.as_str()) || is_web_app(&app) || is_site(&raw.origin);
-    // Browsers put the website before the message, or in a last line of its own.
-    if lines.first().is_some_and(|l| is_site(l)) {
+    // Browsers put the website before the message, or in a last line of its own. In any other app such a line is only
+    // something that a person wrote.
+    let browser = !own && (is_browser(&app) || is_browser(&name) || is_web_app(&app) || app == "portal");
+    if browser && lines.first().is_some_and(|l| is_site(l)) {
         teams = true;
         lines.remove(0);
-    } else if is_browser(&app) && lines.last().is_some_and(|l| is_site_line(l)) {
+    } else if browser && lines.last().is_some_and(|l| is_site_line(l)) {
         teams = true;
         lines.pop();
     }
@@ -317,6 +339,13 @@ mod tests {
         }
         // Somebody writes about Teams in another app
         assert_eq!(read(&raw("WhatsApp", "", "Ben", &["Join at", "teams.microsoft.com"])), None);
+        assert_eq!(read(&raw("Slack", "Slack", "Ben", &["teams.microsoft.com", "is down"])), None);
+        let link = "https://teams.microsoft.com/l/meetup-join/19:x join now";
+        for app in ["Slack", "Chrome"] {
+            assert_eq!(read(&raw(app, "", "Ben", &[link])), None);
+            assert_eq!(read(&raw(app, "", "Ben", &["app.slack.com", link])), None);
+            assert_eq!(read(&raw(app, "", "Ben", &["app.slack.com", "https://teams.microsoft.com/l/x"])), None);
+        }
         assert_eq!(read(&raw("Chrome", "", "Ben", &["see teams.microsoft.com for it", "mail.example.com"])), None);
         assert_eq!(read(&raw("Chrome", "", "x", &["hello", "teams.microsoft.com.evil.example"])), None);
         assert_eq!(read(&raw("Chrome", "", "x", &["evilteams.microsoft.com", "hello"])), None);
@@ -336,6 +365,33 @@ mod tests {
         let hint =
             Raw { origin: "teams.microsoft.com".into(), ..raw("google-chrome", "Google Chrome", "Ben", &["Hi"]) };
         assert_eq!(read(&hint).unwrap().text, "Hi");
+    }
+
+    #[test]
+    fn every_name_of_edge_and_chrome_is_a_browser() {
+        for (app, name) in [
+            ("microsoft-edge", "Microsoft Edge"),
+            ("", "Microsoft Edge"),
+            ("com.microsoft.Edge", ""),
+            ("google-chrome", "Google Chrome"),
+            ("com.google.Chrome", ""),
+            ("chromium-browser", "Chromium"),
+            ("brave-browser", "Brave"),
+            ("portal", ""),
+        ] {
+            assert!(read(&raw(app, name, "Ben", &["teams.microsoft.com", "Hi"])).is_some(), "{app} {name}");
+        }
+    }
+
+    #[test]
+    fn a_link_in_a_message_stays() {
+        let link = "https://teams.microsoft.com/l/meetup-join/19:x";
+        for text in [link, "teams.microsoft.com", "https://teams.microsoft.com/l/x join now"] {
+            let m = read(&raw("MSTeams_8wekyb3d8bbwe!MSTeams", "Microsoft Teams", "Ben", &[text])).unwrap();
+            assert_eq!((m.who.as_str(), m.text.as_str()), ("Ben", text));
+        }
+        let m = read(&raw("Chrome", "", "Ben", &["teams.microsoft.com", link])).unwrap();
+        assert_eq!(m.text, link);
     }
 
     #[test]
