@@ -18,7 +18,8 @@ use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows_sys::Win32::System::Registry::*;
 use windows_sys::Win32::System::SystemInformation::GetLocalTime;
 use windows_sys::Win32::System::Threading::{
-    OpenProcess, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION, QueryFullProcessImageNameW,
+    GetCurrentProcess, OpenProcess, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION, QueryFullProcessImageNameW,
+    TerminateProcess,
 };
 use windows_sys::Win32::UI::Accessibility::{HWINEVENTHOOK, SetWinEventHook};
 use windows_sys::Win32::UI::Controls::WM_MOUSELEAVE;
@@ -218,7 +219,39 @@ impl Native {
         let mut state = 0;
         // SAFETY: fills in one number.
         let known = unsafe { SHQueryUserNotificationState(&mut state) } >= 0;
-        known && [QUNS_BUSY, QUNS_RUNNING_D3D_FULL_SCREEN, QUNS_PRESENTATION_MODE].contains(&state)
+        let busy = known
+            && [QUNS_NOT_PRESENT, QUNS_BUSY, QUNS_RUNNING_D3D_FULL_SCREEN, QUNS_PRESENTATION_MODE].contains(&state);
+        // The first is a locked screen. Windows doesn't say the others while "Do not disturb" is on
+        busy || self.is_covered()
+    }
+
+    /// Whether the window in front has no frame and fills its whole screen, and that is the island's screen as well.
+    fn is_covered(&self) -> bool {
+        // SAFETY: asks about a window, which may be gone already, and fills in structures of the size they are told.
+        unsafe {
+            let front = GetForegroundWindow();
+            let style = GetWindowLongW(front, GWL_STYLE) as u32;
+            if front.is_null() || front == self.hwnd || style & WS_CAPTION == WS_CAPTION || IsWindowVisible(front) == 0
+            {
+                return false;
+            }
+            let mut class = [0u16; 32];
+            let length = GetClassNameW(front, class.as_mut_ptr(), class.len() as i32).max(0) as usize;
+            let desktop =
+                ["Progman", "WorkerW", "Shell_TrayWnd", "Windows.UI.Core.CoreWindow", "XamlExplorerHostIslandWindow"];
+            if desktop.contains(&String::from_utf16_lossy(&class[..length]).as_str()) {
+                return false;
+            }
+            let screen = MonitorFromWindow(front, MONITOR_DEFAULTTONEAREST);
+            let mut info: MONITORINFO = std::mem::zeroed();
+            info.cbSize = size_of::<MONITORINFO>() as u32;
+            let mut r: RECT = std::mem::zeroed();
+            if screen != self.screen() || GetMonitorInfoW(screen, &mut info) == 0 || GetWindowRect(front, &mut r) == 0 {
+                return false;
+            }
+            let all = info.rcMonitor;
+            r.left <= all.left && r.top <= all.top && r.right >= all.right && r.bottom >= all.bottom
+        }
     }
 
     /// Leaves the island out of screenshots and shared screens. Windows can do that since version 2004; before, it would
@@ -679,6 +712,15 @@ pub fn bring_teams() {
     }
 }
 
+/// Whether the window in front is the Teams app.
+pub fn teams_in_front() -> bool {
+    // SAFETY: asks for a window, which `program_of` handles also when it's gone.
+    is_teams(&program_of(unsafe { GetForegroundWindow() }))
+}
+fn is_teams(program: &str) -> bool {
+    program == "ms-teams.exe" || program == "teams.exe"
+}
+
 /// The first windows of the Teams app, and of Teams in a browser, from front to back.
 #[derive(Default)]
 struct Found {
@@ -702,7 +744,7 @@ unsafe extern "system" fn look_at(hwnd: HWND, found: LPARAM) -> windows_sys::cor
             return 1;
         }
         let program = program_of(hwnd);
-        if program == "ms-teams.exe" || program == "teams.exe" {
+        if is_teams(&program) {
             found.app = found.app.or(Some(hwnd));
         } else if title.contains("Microsoft Teams") && ["msedge.exe", "chrome.exe", "firefox.exe"].contains(&&*program)
         {
