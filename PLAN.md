@@ -96,8 +96,8 @@ Measure, and write real numbers with the machine they were measured on. Never pu
 - The banner hook (`EVENT_OBJECT_UNCLOAKED`) came after 0.09 to 0.2 s or not at all, and the watch on the notification folder came on only one of the
   three systems. Neither is used.
 - Reading the list takes about 10 ms, but another project measured that each read makes Windows write about 6 MB to its database while a
-  notification exists (github.com/devcode90/Dynamic-Island-for-Windows, issue 247). So there is no read every few seconds. The safety
-  read is every 5 minutes, and when Teams comes to the front or the list is opened (that finds notifications which are gone).
+  notification exists (github.com/devcode90/Dynamic-Island-for-Windows, issue 247). So there is no read every few seconds. The
+  safety read is every 5 minutes until the signal has brought a message once, and then every hour. In between only the access is checked.
 - After access is taken away in Settings, the status changes at once and reading fails with 0x80070005.
 - **The listener does not hand over the website of a browser notification.** Teams in a plain browser tab can't be told apart from other
   websites on Windows, so it is not shown. Teams installed as an app from Edge or Chrome has its own app id.

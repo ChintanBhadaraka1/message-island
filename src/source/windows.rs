@@ -19,8 +19,10 @@ use windows_sys::Win32::System::Registry::*;
 use windows_sys::Win32::System::Threading::{CreateEventW, SetEvent, WaitForMultipleObjects};
 
 const SETTINGS: &str = r"Software\Microsoft\Windows\CurrentVersion\Notifications\Settings";
-/// Everything is read again this often, in case a signal got lost.
+/// This often it looks whether access is still allowed, and reads the list until the signal has worked once.
 const SAFETY: Duration = Duration::from_secs(300);
+/// After that, everything is read again only this often: each read makes Windows write some megabytes to the disk.
+const RARELY: Duration = Duration::from_secs(3600);
 /// Without the signal from the registry, the list has to be read this often.
 const BLIND: Duration = Duration::from_secs(4);
 /// While access is denied, this looks whether it was allowed.
@@ -96,6 +98,10 @@ struct Reader<T: Fn(News)> {
     known: Known,
     /// Whether the list was read since access was allowed
     fresh: bool,
+    /// A signal has brought a new message, so they work on this PC.
+    proven: bool,
+    /// When the list was read last for any reason
+    looked_at: Instant,
     /// When it was read last because of a signal
     read_at: Instant,
 }
@@ -108,6 +114,8 @@ impl<T: Fn(News)> Reader<T> {
             listener: None,
             known: Known::new(),
             fresh: false,
+            proven: false,
+            looked_at: Instant::now(),
             read_at: Instant::now().checked_sub(CALM).unwrap_or_else(Instant::now),
         }
     }
@@ -145,7 +153,8 @@ impl<T: Fn(News)> Reader<T> {
             }
             let todo = std::mem::take(&mut *asked.lock().unwrap_or_else(PoisonError::into_inner));
             self.remove(&todo.remove);
-            if woken != WAIT_OBJECT_0 || todo.check || self.state != Some(Access::Allowed) {
+            let due = !signal || !self.proven || self.looked_at.elapsed() >= RARELY || !self.may_read();
+            if todo.check || self.state != Some(Access::Allowed) || woken != WAIT_OBJECT_0 && due {
                 self.look();
             }
             if watch.is_none() {
@@ -160,14 +169,23 @@ impl<T: Fn(News)> Reader<T> {
         self.read_at = Instant::now();
         for wait in [0, 15, 30, 60, 120, 250, 500] {
             std::thread::sleep(Duration::from_millis(wait));
-            if self.look() || self.state != Some(Access::Allowed) {
+            let found = self.look();
+            self.proven |= found;
+            if found || self.state != Some(Access::Allowed) {
                 return;
             }
         }
     }
 
+    /// Whether access is still allowed. This costs next to nothing.
+    fn may_read(&self) -> bool {
+        let status = self.listener.as_ref().and_then(|l| l.GetAccessStatus().ok());
+        status == Some(UserNotificationListenerAccessStatus::Allowed)
+    }
+
     /// Reads the list and tells what is different. True: there was something new.
     fn look(&mut self) -> bool {
+        self.looked_at = Instant::now();
         let (now, new) = match self.read_all() {
             Ok(Some(all)) => all,
             other => {

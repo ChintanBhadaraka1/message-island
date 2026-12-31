@@ -307,7 +307,6 @@ impl App {
     }
 
     fn open_list(&mut self, how: Open) {
-        self.source.check();
         self.feed.drop_cards();
         self.card.stop();
         self.list = Some(how);
