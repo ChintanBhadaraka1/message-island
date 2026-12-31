@@ -2,11 +2,15 @@
 #![cfg_attr(windows, windows_subsystem = "windows")]
 
 mod app;
+#[allow(dead_code)] // until everything is connected
+mod feed;
 mod glass;
 mod icon;
 mod pictures;
 #[allow(dead_code, unused_imports)] // until everything is connected
 mod platform;
+#[allow(dead_code, unused_imports)] // until everything is connected
+mod source;
 mod view;
 
 use std::process::ExitCode;
