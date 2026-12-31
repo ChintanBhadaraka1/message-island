@@ -27,7 +27,7 @@ Texts of other apps are never read on Windows, and thrown away at once on Linux 
 
 ## How small it is
 
-Measured by GitHub on 31 Dec 2026 on clean computers (Windows Server 2025, Ubuntu 24.04, macOS 26 on an M1), with made-up messages:
+Measured by GitHub on 31 Dec 2026 on clean computers (Windows Server 2025, Ubuntu, macOS 26), with made-up messages:
 
 | | Windows | Linux | macOS |
 |---|---|---|---|

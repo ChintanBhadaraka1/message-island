@@ -142,7 +142,7 @@ Take the first item that is not ticked.
 - [x] 4.4 Size, RAM, CPU and delay measured on the runners; unused crates and features removed; numbers written in README.md
 
 ### Phase 5: public
-- [ ] 5.1 Landing page in `docs/` (GitHub Pages): what it is with real pictures of the app, a download for each system that picks the visitor's system first, honest limits, privacy, unofficial notice, Slint badge. Fast, works on phones, without tracking
+- [x] 5.1 Landing page in `docs/` (GitHub Pages): what it is with real pictures of the app, a download for each system that picks the visitor's system first, honest limits, privacy, unofficial notice, Slint badge. Fast, works on phones, without tracking
 - [ ] 5.2 Setup guide `docs/guide.html`, step by step for each system: download, the "unknown app" warning, the permission, the Teams setting, start with the system, a table of problems and fixes, update and removal
 - [ ] 5.3 `.github/workflows/release.yml`: publishes the version of Cargo.toml when `RELEASE` on main names it, only if that release doesn't exist and every build passed; adds SHA-256 sums
 - [ ] 5.4 Full review of the behaviour list above, code, privacy promises and texts; fix what is missing
@@ -166,3 +166,5 @@ One line for each choice made without asking the owner.
 - On macOS, one or two old notifications that were never on the screen before can play once when somebody opens Notification Center, because they look the same as new banners there.
 - After the last start of a card, Windows is asked to take back the memory for painting (`SetProcessWorkingSetSize`). So the number at rest is very small, and the one while a message is shown is the honest one to publish.
 - On keyboards where AltGr+M writes a letter, the shortcut for the list is Ctrl+Alt+Shift+M and there is none for the pause.
+- The files for Linux are built on Ubuntu 24.04, so they run on systems from 2024. `setup/linux.sh` stops if the program needs a newer glibc.
+- Until the release exists, the page says "Ready in a moment" instead of a link.

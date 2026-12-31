@@ -207,7 +207,7 @@ pub fn show_setup(ui: &Island, access: Option<Access>, key: &str, login: bool) {
 }
 
 const ALLOWED: &str =
-    "It only looks at those from Teams. They stay in this computer’s memory and are never saved or sent.";
+    "It only keeps those from Teams. They stay in this computer’s memory and are never saved or sent.";
 #[cfg(windows)]
 mod words {
     pub const DENIED: &str = "In Windows’ settings, turn on Notification access, and below it the switch for desktop apps. This page then goes on by itself.";

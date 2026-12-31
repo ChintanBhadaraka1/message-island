@@ -1,6 +1,165 @@
 <!doctype html>
-<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Message Island</title>
-<body style="font:18px/1.5 system-ui;margin:20vh auto;max-width:32rem;padding:0 1.5rem">
-<h1>Message Island</h1><p>Your Teams messages in a small island at the top of the screen. It is being built, and downloads will appear here.</p>
-</body></html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Message Island: Teams messages in a small island on your screen</title>
+<meta name="description" content="A tiny free app for Windows, Linux and macOS. It shows each new Microsoft Teams message in a small island at the top of your screen. No account, no server. Unofficial.">
+<meta property="og:title" content="Message Island">
+<meta property="og:description" content="Teams messages in a small island at the top of your screen. Free, tiny, private. Unofficial.">
+<meta property="og:image" content="https://chintanbhadaraka1.github.io/message-island/img/icon.png">
+<link rel="icon" href="favicon.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<header class="screen">
+  <svg class="dunes" viewBox="0 0 1200 320" preserveAspectRatio="none" aria-hidden="true">
+    <path fill="var(--dune1)" d="M0 96C180 20 380 30 600 96s420 70 600-10v234H0z"/>
+    <path fill="var(--dune2)" d="M0 190c200-60 400-40 620 10s400 30 580-40v160H0z"/>
+    <path fill="var(--dune3)" d="M0 262c220-40 420-10 640 10s380 0 560-34v82H0z"/>
+  </svg>
+  <div class="stage" role="img" aria-label="The island: a small pill with a number, which grows into a message from Asha Rao: Lunch at one?">
+    <div class="show pill"><img class="light" src="img/pill-light.webp" width="188" height="144" alt=""><img class="dark" src="img/pill-dark.webp" width="188" height="144" alt=""></div>
+    <div class="show a"><img class="light" src="img/chat-light.webp" width="832" height="242" alt=""><img class="dark" src="img/chat-dark.webp" width="832" height="242" alt=""></div>
+    <div class="show b"><img class="light" src="img/group-light.webp" width="832" height="278" alt=""><img class="dark" src="img/group-dark.webp" width="832" height="278" alt=""></div>
+  </div>
+  <div class="wide hello">
+    <h1>Teams messages, right where you look</h1>
+    <p>Message Island shows each new Microsoft Teams message in a small island at the top of your screen. Then it gets out of your way.</p>
+    <div class="get" id="get">
+      <a class="button" href="#download">Download the beta</a>
+      <small>Free, for Windows, Linux and Mac. <a href="guide.html">Setup takes about two minutes</a>.</small>
+    </div>
+  </div>
+</header>
+
+<main>
+<section class="wide">
+  <h2 class="text">You see who wrote, without leaving what you are doing</h2>
+  <div class="pair">
+    <div>
+      <h3>One message, one glance</h3>
+      <p>The island grows when a message arrives and shrinks after six seconds. Keep the pointer on it and it stays. Click it, and Teams comes to the front.</p>
+      <p>Several messages from one chat become one card with a number. Even a flood of a hundred doesn’t fill your screen.</p>
+    </div>
+    <div class="desk"><div class="stack">
+      <img class="light" src="img/group-light.webp" width="832" height="278" alt="Card: Ben Ito, three messages in Launch plan" loading="lazy"><img class="dark" src="img/group-dark.webp" width="832" height="278" alt="Card: Ben Ito, three messages in Launch plan" loading="lazy">
+      <img class="light" src="img/call-light.webp" width="832" height="216" alt="Card: incoming call from Mara Lindqvist" loading="lazy"><img class="dark" src="img/call-dark.webp" width="832" height="216" alt="Card: incoming call from Mara Lindqvist" loading="lazy">
+    </div></div>
+  </div>
+  <div class="pair turn">
+    <div>
+      <h3>The last twenty, one move away</h3>
+      <p>While something is unread, a small pill stays with the number. Point at it to read the last messages. When you have looked, the pill goes as well.</p>
+      <p>With nothing new, there is nothing on your screen at all.</p>
+    </div>
+    <div class="desk"><img class="light" src="img/list-light.webp" width="872" height="896" alt="The list with the last messages, newest first" loading="lazy"><img class="dark" src="img/list-dark.webp" width="872" height="896" alt="The list with the last messages, newest first" loading="lazy"></div>
+  </div>
+  <div class="pair">
+    <div>
+      <h3>Discreet when it matters</h3>
+      <p>Hide the text and show only who wrote, or hide both. Pause it for an hour or until tomorrow. It stays away from full-screen apps, games and presentations.</p>
+      <p>On Windows it is left out of screenshots and shared screens unless you change that.</p>
+    </div>
+    <div class="desk"><div class="stack"><img class="light" src="img/hidden-light.webp" width="832" height="216" alt="Card with hidden text: Asha Rao, new message" loading="lazy"><img class="dark" src="img/hidden-dark.webp" width="832" height="216" alt="Card with hidden text: Asha Rao, new message" loading="lazy"></div></div>
+  </div>
+</section>
+
+<section class="band" id="download">
+  <div class="wide">
+    <h2>Download</h2>
+    <p class="text">Version 0.9.0, a beta. After the download, the <a href="guide.html">setup guide</a> leads you through the rest.</p>
+    <div class="files">
+      <div class="file" id="windows">
+        <h3>Windows 10 and 11</h3>
+        <p>Setup file, 3.5 MB. No administrator password needed.</p>
+        <span class="button waiting">Ready in a moment</span>
+        <p class="more soft">64-bit. Works with the Teams app, and with Teams installed as an app from Edge or Chrome.</p>
+      </div>
+      <div class="file" id="linux">
+        <h3>Linux</h3>
+        <p>For Debian and Ubuntu, 4.0 MB. Or an AppImage that needs no installation.</p>
+        <span class="button waiting">Ready in a moment</span>
+        <p class="more soft">64-bit, 2024 or newer (glibc 2.39). For Teams in Edge or Chrome, and for Teams for Linux.</p>
+      </div>
+      <div class="file" id="mac">
+        <h3>Mac</h3>
+        <p>App in a zip file, 4.0 MB.</p>
+        <span class="button waiting">Ready in a moment</span>
+        <p class="more soft">Apple processors (M1 or newer), macOS 12 or newer, tried on 26. Needs the Accessibility permission.</p>
+      </div>
+    </div>
+    <div class="note">
+      <p><strong>Good to know before you start.</strong> This beta was tested with made-up notifications on clean computers. It has not yet been tried with a real Teams account. The files are not signed, so Windows and macOS show a warning the first time. The <a href="guide.html">guide</a> explains what to click.</p>
+    </div>
+  </div>
+</section>
+
+<section class="wide">
+  <div class="pair" style="margin-top:0;align-items:start">
+    <div>
+      <h2>What it can’t do</h2>
+      <p>The island shows what Teams gives to your computer as a notification. When Teams gives none, there is nothing to show.</p>
+      <ul class="plain">
+        <li>Muted chats, Do Not Disturb, the chat you have open, and messages you read on your phone may bring no notification.</li>
+        <li>If Teams is set to its own built-in style, nothing reaches your computer’s notifications. The guide shows the setting.</li>
+        <li>Windows doesn’t tell which website a browser notification is from. Teams in a normal browser tab can’t be shown there. Install it as an app from Edge or Chrome, or use the Teams app.</li>
+        <li>On Linux, the same is true for Firefox.</li>
+        <li>A click brings Teams to the front, but it can’t open the exact chat.</li>
+        <li>If Teams itself is late, so is the island.</li>
+      </ul>
+    </div>
+    <div>
+      <h2>Your messages stay yours</h2>
+      <p>The app never goes online. It has no account, no server, no tracking, and doesn’t even look for updates.</p>
+      <ul class="plain">
+        <li>It keeps only what comes from Teams. On Windows it never reads the texts of other apps. On Linux and Mac it can’t avoid seeing them, and throws them away at once.</li>
+        <li>The last twenty messages are kept in memory. They are gone when you quit.</li>
+        <li>No message is ever written to the disk or to a log. The settings file holds only your choices.</li>
+        <li>The code is <a href="https://github.com/ChintanBhadaraka1/message-island">open for everyone to read</a>, under the MIT licence.</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<section class="band">
+  <div class="wide">
+    <h2>Small and quiet</h2>
+    <p class="text">Measured on GitHub’s clean computers on 31 December 2026, with made-up messages. Your computer may differ.</p>
+    <div class="scroll"><table class="numbers">
+      <thead><tr><th scope="col"></th><th scope="col">Windows</th><th scope="col">Linux</th><th scope="col">Mac</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">Download</th><td>3.5 MB</td><td>4.0 MB</td><td>4.0 MB</td></tr>
+        <tr><th scope="row">Memory</th><td>10 MB with the pill</td><td>15 MB at rest</td><td>42 MB at rest</td></tr>
+        <tr><th scope="row">Processor at rest</th><td>0%</td><td>0%</td><td>under 0.2%</td></tr>
+        <tr><th scope="row">From notification to island</th><td>0.10 s</td><td>0.02 s</td><td>0.19 s</td></tr>
+      </tbody>
+    </table></div>
+    <p class="soft text">The time counts from the moment the notification exists. What Teams needs before that is up to Teams. The Linux time is from a single try on another machine; the others are the middle of six to ten tries. On the Mac it ends when the text was read, just before the island grows.</p>
+  </div>
+</section>
+</main>
+
+<footer><div class="wide row">
+  <div class="text">
+    <p style="margin-top:0"><strong>Unofficial.</strong> Message Island is an independent project. It is not made, endorsed or supported by Microsoft. Microsoft Teams is a trademark of Microsoft.</p>
+    <p><a href="guide.html">Setup guide</a> · <a href="https://github.com/ChintanBhadaraka1/message-island">Source code</a> · <a href="https://github.com/ChintanBhadaraka1/message-island/issues">Report a problem</a></p>
+  </div>
+  <a class="slint" href="https://slint.dev"><img src="img/slint.png" width="424" height="194" alt="Made with Slint" loading="lazy"></a>
+</div></footer>
+
+<script>
+// Puts the visitor's own system first. Without this script the page works the same, in the usual order.
+(function () {
+  var ua = navigator.userAgent, phone = /Android|iPhone|iPad|Mobile/.test(ua);
+  var name = phone ? '' : /Windows/.test(ua) ? 'windows' : /Mac/.test(ua) ? 'mac' : /Linux|X11/.test(ua) ? 'linux' : '';
+  var box = name && document.getElementById(name);
+  if (!box) return;
+  box.classList.add('mine');
+  var from = box.querySelector('a.button'), to = document.querySelector('#get .button');
+  if (from) { to.href = from.href; to.textContent = { windows: 'Download for Windows', mac: 'Download for Mac', linux: 'Download for Linux' }[name]; }
+})();
+</script>
+</body>
+</html>
