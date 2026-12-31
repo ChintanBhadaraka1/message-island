@@ -61,6 +61,15 @@ pub enum Access {
     Broken,
 }
 
+/// Stands for a text that must be known again, without keeping the text itself.
+#[cfg(any(test, not(windows)))]
+fn fingerprint(parts: &[&str]) -> u64 {
+    use std::hash::{DefaultHasher, Hash, Hasher};
+    let mut h = DefaultHasher::new();
+    parts.hash(&mut h);
+    h.finish()
+}
+
 /// Milliseconds since 1970
 pub fn now() -> i64 {
     let since = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH);

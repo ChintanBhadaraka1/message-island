@@ -3,6 +3,7 @@ import { Avatar, Badge, Line, Link, SignButton, Words } from "parts.slint";
 import { CardData } from "card.slint";
 
 export struct Row {
+    id: string,
     card: CardData,
     unread: bool,
 }
@@ -14,6 +15,8 @@ component Entry inherits Rectangle {
     callback closed;
     callback menu;
     private property <bool> pointed: touch.has-hover;
+    // The message under the pointer when the button went down. The rows can move before it comes up again.
+    private property <string> pressed-id;
 
     height: max(48px, column.preferred-height + 14px);
     border-radius: 14px;
@@ -21,8 +24,15 @@ component Entry inherits Rectangle {
     touch := TouchArea {
         enabled: root.active;
         mouse-cursor: pointer;
-        clicked => { root.clicked(); }
+        clicked => {
+            if (root.pressed-id == root.data.id) {
+                root.clicked();
+            }
+        }
         pointer-event(e) => {
+            if (e.kind == PointerEventKind.down) {
+                root.pressed-id = root.data.id;
+            }
             if (e.kind == PointerEventKind.up && e.button == PointerEventButton.right) {
                 root.menu();
             }
@@ -36,7 +46,12 @@ component Entry inherits Rectangle {
             name: "close";
             label: "Remove from the list";
             active: root.active;
-            clicked => { root.closed(); }
+            pressed => { root.pressed-id = root.data.id; }
+            clicked => {
+                if (root.pressed-id == root.data.id) {
+                    root.closed();
+                }
+            }
         }
     }
     Avatar {
@@ -102,8 +117,8 @@ export component List inherits Rectangle {
     in property <bool> paused;
     in property <string> pause-note;
     in property <bool> active;
-    callback clicked(int);
-    callback closed(int);
+    callback clicked(string);
+    callback closed(string);
     callback clear;
     callback menu;
     callback right-clicked;
@@ -155,11 +170,11 @@ export component List inherits Rectangle {
         interactive: root.active && entries.preferred-height > root.tall;
         entries := VerticalLayout {
             width: flick.width;
-            for row[i] in root.rows: Entry {
+            for row in root.rows: Entry {
                 data: row;
                 active: root.active;
-                clicked => { root.clicked(i); }
-                closed => { root.closed(i); }
+                clicked => { root.clicked(row.id); }
+                closed => { root.closed(row.id); }
                 menu => { root.right-clicked(); }
             }
         }

@@ -2,7 +2,7 @@
 //! changes it from version to version, so this works on a plain copy of the tree, knows several shapes, and finds nothing
 //! when it knows none.
 
-use super::Raw;
+use super::{Raw, fingerprint};
 
 /// One part of the window.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -22,7 +22,8 @@ pub struct Node {
 pub struct Banner {
     /// Tells it from the others
     pub key: String,
-    pub text: String,
+    /// The fingerprint of its text
+    pub text: u64,
     /// macOS gave it an id of its own, which it keeps for good.
     pub lasting: bool,
     pub raw: Raw,
@@ -70,9 +71,9 @@ fn read(node: &Node) -> Option<Banner> {
         raw.title = title;
         raw.lines = [subtitle, body].into_iter().filter(|t| !t.is_empty()).collect();
     }
-    let text = format!("{}\n{}", raw.title, raw.lines.join("\n"));
+    let text = fingerprint(&[&raw.title, &raw.lines.join("\n")]);
     let lasting = !node.id.is_empty();
-    Some(Banner { key: if lasting { node.id.clone() } else { text.clone() }, text, lasting, raw })
+    Some(Banner { key: if lasting { node.id.clone() } else { text.to_string() }, text, lasting, raw })
 }
 
 /// The text of the part with this name.

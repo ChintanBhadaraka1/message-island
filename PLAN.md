@@ -166,5 +166,5 @@ One line for each choice made without asking the owner.
 - On macOS, one or two old notifications that were never on the screen before can play once when somebody opens Notification Center, because they look the same as new banners there.
 - After the last start of a card, Windows is asked to take back the memory for painting (`SetProcessWorkingSetSize`). So the number at rest is very small, and the one while a message is shown is the honest one to publish.
 - On keyboards where AltGr+M writes a letter, the shortcut for the list is Ctrl+Alt+Shift+M and there is none for the pause.
-- The files for Linux are built on Ubuntu 24.04, so they run on systems from 2024. `setup/linux.sh` stops if the program needs a newer glibc.
+- The files for Linux are built on Ubuntu 24.04, so they run on Ubuntu 24.04, Debian 13 and newer. `setup/linux.sh` stops if the program needs a newer glibc.
 - Until the release exists, the page says "Ready in a moment" instead of a link.

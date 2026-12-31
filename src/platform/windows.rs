@@ -56,6 +56,8 @@ pub struct Native {
     tracking: Cell<bool>,
     menu: RefCell<Vec<Item>>,
     menu_open: Cell<bool>,
+    /// Whether the shortcuts are on, and whether AltGr+M writes a letter
+    keys: Cell<Option<(bool, bool)>>,
     tray: RefCell<Option<NOTIFYICONDATAW>>,
     /// Explorer sends this message when it has started again and lost all tray icons.
     taskbar_back: u32,
@@ -166,6 +168,7 @@ impl Native {
             tracking: Cell::new(false),
             menu: RefCell::default(),
             menu_open: Cell::new(false),
+            keys: Cell::default(),
             tray: RefCell::default(),
             taskbar_back,
         })
@@ -194,6 +197,16 @@ impl Native {
     pub fn set_shortcuts(&self, on: bool) -> [&'static str; 2] {
         // On some keyboards, such as the German one, AltGr+M writes a letter, and for Windows that is Ctrl+Alt+M.
         let taken = writes_with_altgr(b'M');
+        if self.keys.replace(Some((on, taken))) != Some((on, taken)) {
+            self.change_shortcuts(on, taken);
+        }
+        match (on, taken) {
+            (false, _) => ["", ""],
+            (true, true) => ["Ctrl+Alt+Shift+M", ""],
+            (true, false) => ["Ctrl+Alt+M", "Ctrl+Alt+Shift+M"],
+        }
+    }
+    fn change_shortcuts(&self, on: bool, taken: bool) {
         // SAFETY: our own window.
         unsafe {
             UnregisterHotKey(self.hwnd, KEY_LIST);
@@ -207,11 +220,6 @@ impl Native {
                     RegisterHotKey(self.hwnd, KEY_PAUSE, keys | MOD_SHIFT, b'M' as u32);
                 }
             }
-        }
-        match (on, taken) {
-            (false, _) => ["", ""],
-            (true, true) => ["Ctrl+Alt+Shift+M", ""],
-            (true, false) => ["Ctrl+Alt+M", "Ctrl+Alt+Shift+M"],
         }
     }
 
@@ -607,7 +615,8 @@ fn writes_with_altgr(key: u8) -> bool {
     let mut text = [0u16; 8];
     // SAFETY: the buffers have the sizes that Windows is told. Flag 4 leaves the state of the keyboard as it is.
     let count = unsafe {
-        let layout = GetKeyboardLayout(0);
+        // The layout belongs to the window that is written in.
+        let layout = GetKeyboardLayout(GetWindowThreadProcessId(GetForegroundWindow(), null_mut()));
         let scan = MapVirtualKeyExW(key as u32, MAPVK_VK_TO_VSC, layout);
         ToUnicodeEx(key as u32, scan, state.as_ptr(), text.as_mut_ptr(), text.len() as i32, 4, layout)
     };
@@ -727,14 +736,15 @@ pub fn minutes_today() -> u32 {
 
 // ---- Teams' own window
 
-/// Brings Teams to the front, or starts it if it has no window.
-pub fn bring_teams() {
+/// Brings Teams to the front, or starts it if it has no window. `app` is the id of the app that the message came from.
+pub fn bring_teams(app: &str) {
     let mut found = Found::default();
     // SAFETY: the callback gets a pointer to `found`, which lives through the call.
     unsafe { EnumWindows(Some(look_at), (&raw mut found) as LPARAM) };
     let Some(hwnd) = found.app.or(found.page) else {
-        // Without the app, Windows would ask what to open this with.
-        return if has_teams() { open("msteams:") } else { open_page("https://teams.microsoft.com/") };
+        // The web app has no address of its own, and without the Teams app Windows would ask what to open this with.
+        let own = app.starts_with("msteams") || app.starts_with("com.squirrel");
+        return if own { open("msteams:") } else { open_page("https://teams.microsoft.com/") };
     };
     // SAFETY: a window that existed a moment ago; if it's gone, the calls do nothing.
     unsafe {
@@ -745,27 +755,14 @@ pub fn bring_teams() {
     }
 }
 
-/// Whether an app is installed that opens addresses of Teams.
-fn has_teams() -> bool {
-    let (path, name) = (wide("msteams"), wide("URL Protocol"));
-    let mut key = null_mut();
-    // SAFETY: opens a key and closes it again.
-    unsafe {
-        let there = RegOpenKeyExW(HKEY_CLASSES_ROOT, path.as_ptr(), 0, KEY_READ, &mut key) == ERROR_SUCCESS
-            && RegQueryValueExW(key, name.as_ptr(), null(), null_mut(), null_mut(), null_mut()) == ERROR_SUCCESS;
-        if !key.is_null() {
-            RegCloseKey(key);
-        }
-        there
-    }
-}
-
 /// Whether the window in front shows Teams, the app or the website.
 pub fn teams_in_front() -> bool {
     // SAFETY: asks for a window. The two functions below also handle one that is gone.
     let front = unsafe { GetForegroundWindow() };
     let program = program_of(front);
-    is_teams(&program) || is_teams_page(&program, &title_of(front))
+    let title = title_of(front);
+    // As Teams on the web writes it. Other pages can also have the name in their title.
+    is_teams(&program) || is_teams_page(&program, &title) && title.contains("| Microsoft Teams")
 }
 fn is_teams(program: &str) -> bool {
     program == "ms-teams.exe" || program == "teams.exe"

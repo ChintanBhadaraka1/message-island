@@ -15,7 +15,7 @@ use std::collections::{HashSet, VecDeque};
 use std::ffi::c_void;
 use std::ptr::{NonNull, null_mut};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 type Observer = *mut CFType;
 type Callback = unsafe extern "C" fn(Observer, *const CFType, *const CFString, *mut c_void);
@@ -117,34 +117,46 @@ fn follow(tell: impl Fn(News), read: impl Fn(&Raw) -> Option<Message>) {
     }
 }
 
+/// A banner as it is remembered, without its text
+struct Seen {
+    key: String,
+    text: u64,
+    /// Our number for the message
+    id: String,
+    since: Instant,
+}
+
 /// Knows which banners were there before.
 #[derive(Default)]
 struct Memory {
     number: u64,
-    /// Those with an id of their own, with their text and our number. They come up again when Notification Center is opened.
-    seen: VecDeque<(String, String, String)>,
+    /// Those with an id of their own. They come up again when Notification Center is opened.
+    seen: VecDeque<Seen>,
     /// Those without one, as long as they stay
     on: HashSet<String>,
 }
 
 impl Memory {
-    /// The banners that are new or have another text than before. A changed one keeps its number.
+    /// The banners that are new or have another text than before.
     fn new_ones(&mut self, banners: Vec<Banner>) -> Vec<Raw> {
         let before = std::mem::take(&mut self.on);
         let mut new = Vec::new();
         for Banner { key, text, lasting, raw } in banners {
-            let old = self.seen.iter_mut().find(|s| lasting && s.0 == key);
+            let old = self.seen.iter_mut().find(|s| lasting && s.key == key);
             let id = match old {
-                Some(s) if s.1 == text => continue,
-                Some(s) => {
-                    s.1 = text; // the texts can come a moment after the banner itself
-                    s.2.clone()
+                Some(s) if s.text == text => continue,
+                // The texts can come a moment after the banner itself. A later change is another message.
+                Some(s) if s.since.elapsed() < Duration::from_secs(2) => {
+                    s.text = text;
+                    s.id.clone()
                 }
-                None => {
+                old => {
                     self.number += 1;
                     let id = self.number.to_string();
-                    if lasting {
-                        self.seen.push_front((key, text, id.clone()));
+                    if let Some(s) = old {
+                        (s.text, s.id, s.since) = (text, id.clone(), Instant::now());
+                    } else if lasting {
+                        self.seen.push_front(Seen { key, text, id: id.clone(), since: Instant::now() });
                         self.seen.truncate(1000);
                     } else if !self.on.insert(key.clone()) || before.contains(&key) {
                         continue;
@@ -298,10 +310,10 @@ fn parts(element: &CFType, name: &str) -> Vec<CFRetained<CFType>> {
 /// These show real notifications, so they only run on GitHub's Macs: `cargo test -- --ignored`.
 #[cfg(test)]
 mod tests {
+    use super::super::fingerprint;
     use super::*;
     use std::process::Command;
     use std::sync::mpsc::channel;
-    use std::time::Instant;
 
     fn show(node: &Node, depth: usize) {
         let Node { subrole, id, description, value, stack, .. } = node;
@@ -313,7 +325,7 @@ mod tests {
     fn banners_come_once() {
         let banner = |key: &str, text: &str, lasting| Banner {
             key: key.into(),
-            text: text.into(),
+            text: fingerprint(&[text]),
             lasting,
             raw: Raw::default(),
         };

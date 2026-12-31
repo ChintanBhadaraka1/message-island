@@ -237,6 +237,16 @@ impl Desktop {
     }
 }
 
+/// This loop stands in for macOS's own, which also frees what is left over after each round.
+#[cfg(target_os = "macos")]
+fn tidy(round: impl FnOnce() -> bool) -> bool {
+    objc2::rc::autoreleasepool(|_| round())
+}
+#[cfg(not(target_os = "macos"))]
+fn tidy(round: impl FnOnce() -> bool) -> bool {
+    round()
+}
+
 impl Platform for Desktop {
     fn create_window_adapter(&self) -> Result<Rc<dyn WindowAdapter>, PlatformError> {
         Ok(self.0.window.clone())
@@ -244,18 +254,24 @@ impl Platform for Desktop {
 
     fn run_event_loop(&self) -> Result<(), PlatformError> {
         let i = &self.0;
-        while !i.inbox.quit.load(Ordering::SeqCst) {
+        let round = || {
             if !i.native.handle_events(self) {
-                break;
+                return false;
             }
             self.turn();
             if i.inbox.quit.load(Ordering::SeqCst) {
-                break; // asked for in this turn, and the call that wakes us up has been handled already
+                return false; // asked for in this turn, and the call that wakes us up has been handled already
             }
             if i.visible.get() && i.window.has_active_animations() {
                 i.native.next_frame();
             } else if i.inbox.jobs.lock().unwrap_or_else(PoisonError::into_inner).is_empty() {
                 i.native.wait(self.pause());
+            }
+            true
+        };
+        while !i.inbox.quit.load(Ordering::SeqCst) {
+            if !tidy(round) {
+                break;
             }
         }
         Ok(())

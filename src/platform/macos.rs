@@ -2,7 +2,7 @@
 //! bar and has no Dock icon.
 
 use super::{Area, Item, Signal, desktop::Bgra, desktop::Desktop};
-use objc2::rc::{Retained, autoreleasepool};
+use objc2::rc::Retained;
 use objc2::runtime::{AnyClass, AnyObject, NSObject};
 use objc2::{AnyThread, ClassType, DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
 use objc2_app_kit::*;
@@ -354,22 +354,16 @@ impl Native {
 
     /// Handles everything that has arrived. False: time to quit.
     pub fn handle_events(&self, _: &Desktop) -> bool {
-        // This loop stands in for AppKit's own, which also frees what is left over after each round.
-        autoreleasepool(|_| {
-            let past = NSDate::distantPast();
-            while let Some(e) = self.next_event(&past, true) {
-                self.app.sendEvent(&e);
-            }
-        });
+        let past = NSDate::distantPast();
+        while let Some(e) = self.next_event(&past, true) {
+            self.app.sendEvent(&e);
+        }
         true
     }
     /// Sleeps until something happens.
     pub fn wait(&self, limit: Option<Duration>) {
-        autoreleasepool(|_| {
-            let until =
-                limit.map_or_else(NSDate::distantFuture, |d| NSDate::dateWithTimeIntervalSinceNow(d.as_secs_f64()));
-            self.next_event(&until, false);
-        });
+        let until = limit.map_or_else(NSDate::distantFuture, |d| NSDate::dateWithTimeIntervalSinceNow(d.as_secs_f64()));
+        self.next_event(&until, false);
     }
     pub fn next_frame(&self) {
         std::thread::sleep(Duration::from_millis(13));
@@ -582,6 +576,9 @@ fn grab_keys(on: bool) {
             InstallEventHandler(target, key_pressed, 1, &kind, std::ptr::null_mut(), &mut out);
         });
         let mut keys = KEYS.take();
+        if on != keys[0].is_null() {
+            return KEYS.set(keys); // nothing to change
+        }
         for key in keys.iter_mut().filter(|k| !k.is_null()) {
             UnregisterEventHotKey(*key);
             *key = std::ptr::null_mut();
@@ -626,7 +623,7 @@ pub fn open_permission() {
 }
 
 /// Brings Teams to the front, or starts it. Without the app, opens the page in the browser.
-pub fn bring_teams() {
+pub fn bring_teams(_: &str) {
     std::thread::spawn(|| {
         let open = |id: &str| std::process::Command::new("/usr/bin/open").args(["-b", id]).status();
         let done = ["com.microsoft.teams2", "com.microsoft.teams"].iter().any(|id| open(id).is_ok_and(|s| s.success()));

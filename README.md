@@ -62,7 +62,7 @@ On Linux you also need `libfontconfig1-dev` (Debian and Ubuntu) or `fontconfig-d
 
 ## Licence and credits
 
-The code is under the [MIT licence](LICENSE). The licences of everything built into the program are in **Licences.txt**, next to it.
+The code is under the [MIT licence](LICENSE). The licences of everything built into the program are in **Licences.txt**, which comes with it.
 The window shell comes from [Cricket Island](https://github.com/ChintanBhadaraka1/cricket-island).
 
 The interface is made with [Slint](https://slint.dev), used under its [royalty-free licence](https://slint.dev/terms-and-conditions):

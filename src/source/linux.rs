@@ -1,7 +1,7 @@
 //! Linux: a quiet second connection to the session bus that gets a copy of every call that shows a notification. The
 //! desktop's own notifications work as before. The bus wakes this thread up, so it costs nothing while nothing happens.
 
-use super::{Access, News, Raw, now, teams};
+use super::{Access, News, Raw, fingerprint, now, teams};
 use std::collections::{HashMap, VecDeque};
 use std::time::{Duration, Instant};
 use zbus::MatchRule;
@@ -30,7 +30,7 @@ impl Source {
 fn follow(address: Option<String>, tell: impl Fn(News)) {
     let mut wait = 2;
     let mut number = 0u64;
-    let mut last: VecDeque<(String, Instant)> = VecDeque::new();
+    let mut last: VecDeque<(u64, Route, Instant)> = VecDeque::new();
     let mut state = None;
     let mut say = |new: Access| {
         if state.replace(new) != Some(new) {
@@ -43,20 +43,20 @@ fn follow(address: Option<String>, tell: impl Fn(News)) {
             wait = 2;
             for call in calls {
                 let Ok(call) = call else { break };
-                let Some((mut raw, replaces)) = read(&call) else { continue };
-                // An app that replaces its notification by the same one has nothing new to say. One with another text is
-                // shown: Teams on the web can use one notification for all messages of a chat.
-                let text = format!("{}\n{}\n{}", raw.app, raw.title, raw.lines.join("\n"));
-                let again =
-                    replaces && last.iter().any(|(t, at)| *t == text && at.elapsed() < Duration::from_secs(600));
-                last.push_front((text, Instant::now()));
-                last.truncate(50);
-                if again {
-                    continue;
-                }
+                let Some((mut raw, route)) = read(&call) else { continue };
                 number += 1;
                 (raw.id, raw.time) = (number.to_string(), now());
-                if let Some(m) = teams::read(&raw) {
+                let Some(m) = teams::read(&raw) else { continue };
+                let text = fingerprint(&[&m.who, &m.place, &m.text]);
+                // A notification from a sandbox passes the bus up to three times on its way to the screen. And an app that
+                // replaces its notification by the same one has nothing new to say. One with another text is shown: Teams
+                // on the web can use one notification for all messages of a chat.
+                let again = last.iter().any(|(t, r, at)| {
+                    *t == text && at.elapsed() < Duration::from_secs(4) && (*r != route || route == Route::Replaced)
+                });
+                last.push_front((text, route, Instant::now()));
+                last.truncate(50);
+                if !again {
                     tell(News::Arrived(vec![m]));
                 }
             }
@@ -89,8 +89,20 @@ fn listen(address: Option<&str>) -> zbus::Result<MessageIterator> {
 
 type Details<'a> = HashMap<String, Value<'a>>;
 
-/// The notification in a call, and whether it replaces another one.
-fn read(call: &Call) -> Option<(Raw, bool)> {
+/// The way a notification takes.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Route {
+    Direct,
+    /// Direct, in the place of an earlier one
+    Replaced,
+    /// From a sandbox to the portal, which doesn't say which app it was
+    Portal,
+    /// From the portal to the desktop
+    Desktop,
+}
+
+/// The notification in a call.
+fn read(call: &Call) -> Option<(Raw, Route)> {
     let header = call.header();
     let body = call.body();
     if header.member()?.as_str() == "Notify" {
@@ -113,16 +125,16 @@ fn read(call: &Call) -> Option<(Raw, bool)> {
             lines: lines(&text),
             ..Default::default()
         };
-        return Some((raw, replaces));
+        return Some((raw, if replaces { Route::Replaced } else { Route::Direct }));
     }
-    let (app, details) = if header.interface()?.as_str().contains(".impl.") {
+    let (app, details, route) = if header.interface()?.as_str().contains(".impl.") {
         let (app, _, details) = body.deserialize::<(String, String, Details)>().ok()?;
-        (app, details)
+        (app, details, Route::Desktop)
     } else {
-        ("portal".into(), body.deserialize::<(String, Details)>().ok()?.1)
+        ("portal".into(), body.deserialize::<(String, Details)>().ok()?.1, Route::Portal)
     };
     let (title, lines) = (words(details.get("title")), lines(&words(details.get("body"))));
-    Some((Raw { app, title, lines, ..Default::default() }, false))
+    Some((Raw { app, title, lines, ..Default::default() }, route))
 }
 
 fn words(value: Option<&Value>) -> String {
@@ -279,6 +291,14 @@ mod tests {
         let details: HashMap<&str, Value> = [("title", "Asha Rao".into()), ("body", "From the sandbox".into())].into();
         let to = ("org.freedesktop.impl.portal.Notification", "AddNotification");
         send(&c, to, &("com.github.IsmaelMartinez.teams_for_linux", "abc", details));
+        // Some desktops then pass it on once more as a usual one
+        notify(
+            &c,
+            "Teams",
+            "Asha Rao",
+            "From the sandbox",
+            &[("desktop-entry", "com.github.IsmaelMartinez.teams_for_linux")],
+        );
         check("Asha Rao", "From the sandbox");
         // The same notification again, in the place of the first one, and then one with another text
         for text in ["Replaced", "Replaced", "Replaced by something new"] {

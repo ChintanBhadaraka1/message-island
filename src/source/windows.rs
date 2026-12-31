@@ -212,10 +212,13 @@ impl<T: Fn(News)> Reader<T> {
         };
         self.say(Access::Allowed);
         let gone = self.known.iter().filter(|(id, teams)| **teams && !now.contains_key(*id));
-        let gone: Vec<String> = gone.map(|(id, _)| id.clone()).collect();
-        // Windows keeps 20 for each app. When it's full, the oldest go without anybody having read them.
-        let full = now.values().filter(|teams| **teams).count() >= 19;
-        if !gone.is_empty() && !full {
+        let mut gone: Vec<String> = gone.map(|(id, _)| id.clone()).collect();
+        // Windows keeps 20 for each app. When it's full, the oldest ones make room for the new ones, without anybody having
+        // read them.
+        let room = if now.values().filter(|teams| **teams).count() >= 19 { new.len() } else { 0 };
+        gone.sort_by_key(|id| id.split_once('-').and_then(|(_, time)| time.parse::<i64>().ok()));
+        gone.drain(..room.min(gone.len()));
+        if !gone.is_empty() {
             (self.tell)(News::Gone(gone));
         }
         let mut new: Vec<_> = new.iter().filter_map(teams::read).collect();
@@ -253,7 +256,7 @@ impl<T: Fn(News)> Reader<T> {
                 continue;
             }
             let Ok((app, name)) = app_of(&n) else { continue };
-            let teams = teams::may_be(&app); // texts of other apps are never read
+            let teams = teams::is_teams(&app, &name); // texts of other apps are never read
             all.insert(id.clone(), teams);
             if teams {
                 let mut texts = texts(&n).unwrap_or_default().into_iter();

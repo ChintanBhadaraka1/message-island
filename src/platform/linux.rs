@@ -641,7 +641,7 @@ pub fn open_permission() {}
 
 /// Brings Teams to the front: its window if we can see it, and otherwise the page in the browser. (Under Wayland an app
 /// can't see or move the windows of others.)
-pub fn bring_teams() {
+pub fn bring_teams(_: &str) {
     let found = ISLAND.with_borrow(Clone::clone).is_some_and(|d| d.native().bring_teams());
     if !found {
         open_page("https://teams.microsoft.com/");
@@ -652,7 +652,8 @@ pub fn bring_teams() {
 pub fn teams_in_front() -> bool {
     ISLAND.with_borrow(Clone::clone).is_some_and(|d| {
         let native = d.native();
-        native.front.get() != 0 && native.is_teams(native.front.get())
+        // As Teams on the web and "Teams for Linux" write it. Other pages can also have the name in their title.
+        native.front.get() != 0 && native.title(native.front.get()).contains("| Microsoft Teams")
     })
 }
 

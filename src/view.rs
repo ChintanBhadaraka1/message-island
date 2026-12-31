@@ -164,7 +164,7 @@ pub fn show_card(ui: &Island, card: &Card, show: Show, now: i64) {
 }
 
 pub fn show_list(ui: &Island, feed: &Feed, show: Show, now: i64) {
-    let row = |e: &Entry| Row { card: data(&e.message, show, now), unread: !e.read };
+    let row = |e: &Entry| Row { id: e.message.id.as_str().into(), card: data(&e.message, show, now), unread: !e.read };
     update(ui.get_rows(), feed.entries().map(row).collect(), |m| ui.set_rows(m));
     ui.set_unread(if feed.unread() > 0 { short(feed.unread()).into() } else { SharedString::new() });
 }

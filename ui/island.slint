@@ -63,8 +63,8 @@ export component Island inherits Window {
     callback pill-clicked;
     callback card-clicked;
     callback card-closed;
-    callback row-clicked(int);
-    callback row-closed(int);
+    callback row-clicked(string);
+    callback row-closed(string);
     callback clear;
     callback pause;
     callback gear;
@@ -152,8 +152,8 @@ export component Island inherits Window {
                     unread: root.unread;
                     paused: root.paused;
                     pause-note: root.pause-note;
-                    clicked(i) => { root.row-clicked(i); }
-                    closed(i) => { root.row-closed(i); }
+                    clicked(id) => { root.row-clicked(id); }
+                    closed(id) => { root.row-closed(id); }
                     clear => { root.clear(); }
                     pause => { root.pause(); }
                     menu => { root.gear(); }

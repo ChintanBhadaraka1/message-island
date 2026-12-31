@@ -234,7 +234,8 @@ impl App {
             }
         }
         // Nobody tells when a locked screen is open again, so look now and then while something waits behind it.
-        if (self.covered && unread) != self.uncover.running() {
+        let waits = unread || self.settings.rest || trouble && !self.later;
+        if (self.covered && waits) != self.uncover.running() {
             if self.uncover.running() {
                 self.uncover.stop();
             } else {
@@ -321,13 +322,12 @@ impl App {
             if self.view == View::Pill {
                 self.open_list(Open::ByPointer);
             }
-        } else if self.menu {
+        } else {
             self.menu = false;
             self.close_list();
-        } else if self.list.is_some() {
-            self.close_list();
-        } else if std::mem::take(&mut self.overdue) {
-            after(&self.card, Duration::from_millis(900), Self::card_is_over);
+            if std::mem::take(&mut self.overdue) {
+                after(&self.card, Duration::from_millis(900), Self::card_is_over);
+            }
         }
         self.arrange();
     }
@@ -365,12 +365,14 @@ impl App {
     /// Opens Teams for a message. No system lets an app open somebody else's chat from the outside, so Teams comes to the
     /// front as it was.
     fn open_teams(&mut self, id: Option<String>) {
+        let from = self.feed.entries().find(|e| id.as_ref().is_none_or(|id| e.message.id == *id));
+        let app = from.map(|e| e.message.app.clone()).unwrap_or_default();
         match id {
             Some(id) => self.feed.open(&id),
             None => self.feed.read_all(),
         }
         if !self.trying() {
-            platform::bring_teams();
+            platform::bring_teams(&app);
         }
     }
     fn card_clicked(&mut self, open: bool) {
@@ -385,13 +387,12 @@ impl App {
         }
         self.next_card();
     }
-    fn row_clicked(&mut self, i: i32, open: bool) {
-        let Some(id) = self.feed.entries().nth(i.max(0) as usize).map(|e| e.message.id.clone()) else { return };
+    fn row_clicked(&mut self, id: &str, open: bool) {
         if open {
-            self.open_teams(Some(id));
+            self.open_teams(Some(id.into()));
             self.close_list();
         } else {
-            self.feed.dismiss(&id);
+            self.feed.dismiss(id);
         }
         self.arrange();
     }
@@ -456,6 +457,13 @@ impl App {
                     self.arrange();
                 }
                 self.look_if_covered();
+                // Another keyboard layout can need its keys back.
+                let keys = self.desktop.set_shortcuts(self.settings.shortcuts);
+                if keys != self.keys {
+                    self.keys = keys;
+                    self.show_setup();
+                    self.show_menu();
+                }
             }
             Signal::OpenedAgain => {
                 self.desktop.raise();
@@ -525,7 +533,7 @@ impl App {
             tick(menu::REST, "Keep a small pill when nothing is new", s.rest),
         ]);
         #[cfg(not(target_os = "linux"))]
-        items.push(tick(menu::PRIVATE, "Keep out of screenshots and screen sharing", s.private));
+        items.push(tick(menu::PRIVATE, KEEP_OUT, s.private));
         #[cfg(windows)]
         items.push(tick(menu::TIDY, "Remove Teams’ own notification after showing it", s.tidy));
         items.extend([
@@ -662,6 +670,14 @@ const SAMPLES: [(Kind, &str, &str, &str); 7] = [
     (Kind::Message, "Omar Haddad", "", "Thanks, that solved it!"),
 ];
 
+/// Newer kinds of screen recording on the Mac don't care about this wish.
+#[cfg(not(target_os = "linux"))]
+const KEEP_OUT: &str = if cfg!(windows) {
+    "Keep out of screenshots and screen sharing"
+} else {
+    "Ask macOS to keep it out of screenshots"
+};
+
 /// Numbers of the menu's entries. The choices start at a hundred.
 mod menu {
     pub const LIST: u32 = 1;
@@ -720,8 +736,8 @@ pub fn run(options: Options) -> crate::Outcome {
     });
     ui.on_card_clicked(|| with(|a| a.card_clicked(true)));
     ui.on_card_closed(|| with(|a| a.card_clicked(false)));
-    ui.on_row_clicked(|i| with(move |a| a.row_clicked(i, true)));
-    ui.on_row_closed(|i| with(move |a| a.row_clicked(i, false)));
+    ui.on_row_clicked(|id| with(move |a| a.row_clicked(&id, true)));
+    ui.on_row_closed(|id| with(move |a| a.row_clicked(&id, false)));
     ui.on_clear(|| {
         with(|a| {
             a.feed.clear();

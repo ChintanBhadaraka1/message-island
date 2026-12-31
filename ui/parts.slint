@@ -166,6 +166,7 @@ export component SignButton inherits Rectangle {
     in property <bool> on;
     in property <length> size: 26px;
     callback clicked;
+    callback pressed;
     width: size;
     height: size;
     border-radius: size / 2;
@@ -175,6 +176,11 @@ export component SignButton inherits Rectangle {
         enabled: root.active;
         mouse-cursor: pointer;
         clicked => { root.clicked(); }
+        pointer-event(e) => {
+            if (e.kind == PointerEventKind.down) {
+                root.pressed();
+            }
+        }
     }
     Sign { name: root.name; color: root.on ? Theme.amber : touch.has-hover ? Theme.ink : Theme.soft; size: root.size * 0.58; }
     accessible-role: button;

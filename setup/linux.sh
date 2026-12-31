@@ -7,7 +7,7 @@ version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
 work=$(mktemp -d); trap 'rm -rf "$work"' EXIT
 root=$work/debian/$name
 
-# The pages promise that systems from 2024 are new enough
+# The pages promise that Ubuntu 24.04 and Debian 13 are new enough
 newest=$(objdump -T "$app" | grep -o 'GLIBC_[0-9.]*' | sort -Vu | tail -1)
 [ "$(printf '%s\n' "$newest" GLIBC_2.39 | sort -V | tail -1)" = GLIBC_2.39 ] || { echo "The program needs $newest"; exit 1; }
 
