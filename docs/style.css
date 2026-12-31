@@ -74,6 +74,7 @@ a.button:hover { filter: brightness(1.08); }
 .file { background: var(--card); border: 1px solid var(--line); border-radius: 20px; padding: 1.4rem; display: flex; flex-direction: column; }
 .file.mine { border: 2px solid var(--sea); order: -1; }
 .file .button { margin-top: 1.1rem; text-align: center; }
+.file .others { text-align: center; font-size: 0.92rem; }
 .file .more { margin-top: auto; padding-top: 1rem; font-size: 0.92rem; }
 .file p { font-size: 0.96rem; }
 
