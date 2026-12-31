@@ -88,7 +88,7 @@ Measure, and write real numbers with the machine they were measured on. Never pu
 Take the first item that is not ticked.
 
 ### Phase 1: base and proof
-- [ ] 1.1 Bring over the shell from Cricket Island: it builds, shows an empty pill, renders named views with `--screenshot <file>`; tests, fmt, clippy pass
+- [x] 1.1 Bring over the shell from Cricket Island: it builds, shows an empty pill, renders named views with `--screenshot <file>`; tests, fmt, clippy pass
 - [ ] 1.2 `.github/workflows/build.yml`: format, clippy, tests, release builds on Windows, Linux and macOS for pushes to main; artifacts kept 7 days; actions pinned by commit; read-only permissions
 - [ ] 1.3 Proof on the Windows runner: a small test program sends a toast, the listener reads it, and each wake-up signal is timed. Write the result and the choice under Decisions
 - [ ] 1.4 Message model, Teams recognition, duplicates, queue and grouping as plain Rust with thorough tests
@@ -121,3 +121,7 @@ Take the first item that is not ticked.
 ## Assumptions
 
 One line for each choice made without asking the owner.
+
+- The live blur of Cricket Island's glass is left out: it needs a program that keeps looking at the screen, which costs power and doesn't suit an app for private messages. The glass is dense instead.
+- Shortcuts are Ctrl+Alt+M (open the list) and Ctrl+Alt+Shift+M (pause), because Cricket Island already uses Ctrl+Alt+P and I.
+- The icon is drawn by code (`src/icon.rs`); `setup/icons.sh` makes the picture files from it.

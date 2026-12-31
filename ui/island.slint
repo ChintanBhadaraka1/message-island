@@ -1,0 +1,36 @@
+import { Theme } from "theme.slint";
+import { Line } from "parts.slint";
+export { Theme }
+
+// The window is the island plus room for its shadow. Rust sets its size and place.
+export component Island inherits Window {
+    title: "Message Island";
+    no-frame: true;
+    background: transparent;
+    default-font-family: Theme.font;
+    default-font-size: 13px;
+
+    in property <bool> at-bottom; // attached to the bottom of the screen, so it grows upwards
+    in property <length> room: 22px;
+    pure callback paint-glass(float, float, float, float, float, float, float, bool) -> image;
+
+    out property <length> want-w: 96px;
+    out property <length> want-h: 30px;
+    private property <float> pixels: 1px / 1phx; // real pixels per logical pixel
+
+    Image {
+        x: 0;
+        y: 0;
+        width: root.width;
+        height: root.height;
+        source: root.paint-glass(root.width / 1px * root.pixels, root.height / 1px * root.pixels, body.x / 1px * root.pixels, body.y / 1px * root.pixels, body.width / 1px * root.pixels, body.height / 1px * root.pixels, body.border-radius / 1px * root.pixels, Theme.dark);
+    }
+    body := Rectangle {
+        x: (root.width - self.width) / 2;
+        y: root.at-bottom ? root.height - root.room - self.height : root.room;
+        width: root.want-w;
+        height: root.want-h;
+        border-radius: self.height / 2;
+        clip: true;
+    }
+}

@@ -1,0 +1,12 @@
+import { Theme } from "theme.slint";
+
+// A line of text with a fixed height, so rows line up on every system.
+export component Line inherits Text {
+    in property <length> size: 13px;
+    in property <int> weight: 400;
+    font-size: size;
+    font-weight: weight;
+    color: Theme.ink;
+    vertical-alignment: center;
+    height: round(size / 1px * 1.4) * 1px;
+}
