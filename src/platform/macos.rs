@@ -607,6 +607,7 @@ pub fn open_page(url: &str) {
 
 /// The page of System Settings where apps get the Accessibility permission.
 pub fn open_permission() {
+    crate::source::ask();
     let page = "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility";
     let _ = std::process::Command::new("/usr/bin/open").arg(page).status();
 }
