@@ -139,7 +139,7 @@ Take the first item that is not ticked.
 - [x] 4.1 Windows setup file, per user, no admin rights, with install, update and removal tried on the Windows runner
 - [x] 4.2 Linux .deb, AppImage and .tar.gz
 - [x] 4.3 macOS app in a zip
-- [ ] 4.4 Size, RAM, CPU and delay measured on the runners; unused crates and features removed; numbers written in README.md
+- [x] 4.4 Size, RAM, CPU and delay measured on the runners; unused crates and features removed; numbers written in README.md
 
 ### Phase 5: public
 - [ ] 5.1 Landing page in `docs/` (GitHub Pages): what it is with real pictures of the app, a download for each system that picks the visitor's system first, honest limits, privacy, unofficial notice, Slint badge. Fast, works on phones, without tracking
