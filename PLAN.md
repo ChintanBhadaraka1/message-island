@@ -102,6 +102,17 @@ Measure, and write real numbers with the machine they were measured on. Never pu
 - **The listener does not hand over the website of a browser notification.** Teams in a plain browser tab can't be told apart from other
   websites on Windows, so it is not shown. Teams installed as an app from Edge or Chrome has its own app id.
 
+### What macOS does (item 2.3, tried on GitHub's Macs on 31 Dec 2026)
+
+- GitHub's Macs give the Accessibility permission but have Notification Center turned off. `test/mac-center.sh` starts it, and the ignored
+  test in `src/source/macos.rs` shows real notifications and reads them.
+- macOS 26.7.3: the banner is an `AXNotificationCenterBanner` inside `AXNotificationListItems`, with the parts `title`, `subtitle` and `body`
+  and a UUID that stays. Pages on the web say to skip that list; that is wrong for this version. The real tree is a test in `banners.rs`.
+- macOS 15.8.3 has the same parts without the list around them. A banner of the test's own did not come up there, so only the shape of
+  another one was seen.
+- The name of the app is only in the description ("Microsoft Teams, Asha Rao, ..."). `AXStackingIdentifier` was empty.
+- Old notifications look the same when Notification Center is opened. Known ids are remembered, and more than two at once are only counted.
+
 ## Progress
 
 Take the first item that is not ticked.
@@ -115,7 +126,7 @@ Take the first item that is not ticked.
 ### Phase 2: reading messages
 - [x] 2.1 Windows source with access flow and recovery
 - [x] 2.2 Linux source, tested in the cloud against a private session bus with `Notify` calls shaped like Edge, Chrome, Firefox and teams-for-linux
-- [ ] 2.3 macOS source with the Accessibility flow and saved-tree tests
+- [x] 2.3 macOS source with the Accessibility flow and saved-tree tests
 
 ### Phase 3: the island
 - [ ] 3.1 Look: resting pill, message card, call card, dark and light, own icon; a design of its own that looks finished
@@ -146,3 +157,8 @@ One line for each choice made without asking the owner.
 - The icon is drawn by code (`src/icon.rs`); `setup/icons.sh` makes the picture files from it.
 - On Linux, Firefox doesn't say which website a notification is from, so Teams in Firefox can't be shown there. The guide says so.
 - Nobody has published what Teams' own notifications look like, so any text is accepted: the first line is the sender, and with three parts the middle one is the chat or channel. Calls are recognised by the usual words in some languages, only for the sign and a longer stay.
+- When Teams comes to the front, everything counts as read: Teams itself shows there what is new.
+- A look at the list also counts as read, so the small pill never stays for nothing.
+- The uninstaller for Windows also deletes the settings file, because it holds nothing but choices.
+- Artifacts of the builds can't be downloaded from the cloud (its network settings refuse the storage server), so the pictures that the tests save on Windows and macOS were not looked at. The owner's checks ask for a look there.
+- The branches `claude/try-*` and `claude/probe` were only for trying things on GitHub's computers. The cloud may not delete branches, so the owner can.

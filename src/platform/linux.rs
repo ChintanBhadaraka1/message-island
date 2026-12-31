@@ -236,7 +236,8 @@ impl Native {
         if front == before {
             return;
         }
-        for (window, events) in [(before, EventMask::NO_EVENT), (front, EventMask::PROPERTY_CHANGE)] {
+        let watch = EventMask::PROPERTY_CHANGE | EventMask::STRUCTURE_NOTIFY;
+        for (window, events) in [(before, EventMask::NO_EVENT), (front, watch)] {
             if window != 0 && window != self.win {
                 let look = ChangeWindowAttributesAux::new().event_mask(events);
                 if let Ok(c) = self.x.change_window_attributes(window, &look) {
@@ -258,19 +259,23 @@ impl Native {
         answer.and_then(|a| a.value32().map(Iterator::collect)).unwrap_or_default()
     }
     fn title(&self, window: Window) -> String {
-        let asked = self.x.get_property(false, window, self.atoms._NET_WM_NAME, AtomEnum::ANY, 0, 256).ok();
-        let answer = asked.and_then(|c| c.reply().ok());
-        answer.map(|a| String::from_utf8_lossy(&a.value).into_owned()).unwrap_or_default()
+        let names = [self.atoms._NET_WM_NAME, AtomEnum::WM_NAME.into()].map(|name| {
+            let asked = self.x.get_property(false, window, name, AtomEnum::ANY, 0, 256).ok();
+            let answer = asked.and_then(|c| c.reply().ok());
+            answer.map(|a| String::from_utf8_lossy(&a.value).into_owned()).unwrap_or_default()
+        });
+        names.into_iter().find(|n| !n.is_empty()).unwrap_or_default()
+    }
+
+    fn is_teams(&self, window: Window) -> bool {
+        let title = self.title(window);
+        title.contains("Microsoft Teams") || title.contains("Teams for Linux")
     }
 
     /// Asks the window manager to bring Teams to the front. False: there is no such window that we can see.
     fn bring_teams(&self) -> bool {
         let all = self.numbers(self.root, self.atoms._NET_CLIENT_LIST_STACKING);
-        let is_teams = |w: &&Window| {
-            let title = self.title(**w);
-            title.contains("Microsoft Teams") || title.contains("Teams for Linux")
-        };
-        let Some(teams) = all.iter().rev().find(is_teams) else { return false };
+        let Some(teams) = all.iter().rev().find(|w| self.is_teams(**w)) else { return false };
         let ask = ClientMessageEvent::new(32, *teams, self.atoms._NET_ACTIVE_WINDOW, [2, x11rb::CURRENT_TIME, 0, 0, 0]);
         let to = EventMask::SUBSTRUCTURE_REDIRECT | EventMask::SUBSTRUCTURE_NOTIFY;
         self.x.send_event(false, self.root, to, ask).is_ok() && self.x.flush().is_ok()
@@ -502,10 +507,19 @@ impl Native {
                 self.watch_front();
                 desktop.signal(Signal::Screen);
             }
-            Event::PropertyNotify(e) if e.atom == self.atoms._NET_WM_STATE && e.window == self.front.get() => {
-                desktop.signal(Signal::Screen);
+            Event::PropertyNotify(e) if e.window == self.front.get() => {
+                // To full screen or back, or another page in the browser
+                if [self.atoms._NET_WM_STATE, self.atoms._NET_WM_NAME, AtomEnum::WM_NAME.into()].contains(&e.atom) {
+                    desktop.signal(Signal::Screen);
+                }
             }
             Event::PropertyNotify(e) if e.atom == self.atoms._NET_WORKAREA => desktop.place(),
+            // Some window managers don't say when the window in front was closed
+            Event::DestroyNotify(e) if e.window == self.front.get() => {
+                self.front.set(0);
+                desktop.signal(Signal::Screen);
+            }
+            Event::UnmapNotify(e) if e.window == self.front.get() => desktop.signal(Signal::Screen),
             Event::RandrScreenChangeNotify(_) => desktop.place(),
             // Another window covers the island: claim the top again, but don't fight over it
             Event::VisibilityNotify(e) if e.state != Visibility::UNOBSCURED => {
@@ -626,6 +640,14 @@ pub fn bring_teams() {
     if !found {
         open_page("https://teams.microsoft.com/");
     }
+}
+
+/// Whether the window in front shows Teams.
+pub fn teams_in_front() -> bool {
+    ISLAND.with_borrow(Clone::clone).is_some_and(|d| {
+        let native = d.native();
+        native.front.get() != 0 && native.is_teams(native.front.get())
+    })
 }
 
 /// Minutes since midnight on this computer's clock.

@@ -137,6 +137,10 @@ define_class!(
         fn woke(&self, _: &NSNotification) {
             send(Signal::Woke);
         }
+        #[unsafe(method(front:))]
+        fn front(&self, _: &NSNotification) {
+            send(Signal::Screen);
+        }
         #[unsafe(method(screens:))]
         fn screens(&self, _: &NSNotification) {
             if let Some(d) = ISLAND.with_borrow(Clone::clone) {
@@ -237,6 +241,8 @@ impl Native {
         unsafe {
             let awake = NSWorkspace::sharedWorkspace().notificationCenter();
             awake.addObserver_selector_name_object(to, sel!(woke:), Some(NSWorkspaceDidWakeNotification), None);
+            let front = Some(NSWorkspaceDidActivateApplicationNotification);
+            awake.addObserver_selector_name_object(to, sel!(front:), front, None);
             NSNotificationCenter::defaultCenter().addObserver_selector_name_object(
                 to,
                 sel!(screens:),
@@ -607,6 +613,7 @@ pub fn open_page(url: &str) {
 
 /// The page of System Settings where apps get the Accessibility permission.
 pub fn open_permission() {
+    crate::source::ask();
     let page = "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility";
     let _ = std::process::Command::new("/usr/bin/open").arg(page).status();
 }
@@ -620,6 +627,13 @@ pub fn bring_teams() {
             open_page("https://teams.microsoft.com/");
         }
     });
+}
+
+/// Whether the app in front is Teams.
+pub fn teams_in_front() -> bool {
+    let front = NSWorkspace::sharedWorkspace().frontmostApplication();
+    let id = front.and_then(|a| a.bundleIdentifier()).map(|id| id.to_string());
+    id.is_some_and(|id| id.starts_with("com.microsoft.teams"))
 }
 
 /// Minutes since midnight on this computer's clock.

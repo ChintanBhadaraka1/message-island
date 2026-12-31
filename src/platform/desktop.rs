@@ -112,6 +112,7 @@ impl Desktop {
         Ok(desktop)
     }
 
+    #[cfg(any(windows, target_os = "linux"))]
     pub fn native(&self) -> &Native {
         &self.0.native
     }
@@ -244,6 +245,9 @@ impl Platform for Desktop {
                 break;
             }
             self.turn();
+            if i.inbox.quit.load(Ordering::SeqCst) {
+                break; // asked for in this turn, and the call that wakes us up has been handled already
+            }
             if i.visible.get() && i.window.has_active_animations() {
                 i.native.next_frame();
             } else if i.inbox.jobs.lock().unwrap_or_else(PoisonError::into_inner).is_empty() {
