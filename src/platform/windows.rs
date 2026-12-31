@@ -218,7 +218,38 @@ impl Native {
         let mut state = 0;
         // SAFETY: fills in one number.
         let known = unsafe { SHQueryUserNotificationState(&mut state) } >= 0;
-        known && [QUNS_BUSY, QUNS_RUNNING_D3D_FULL_SCREEN, QUNS_PRESENTATION_MODE].contains(&state)
+        let busy = known && [QUNS_BUSY, QUNS_RUNNING_D3D_FULL_SCREEN, QUNS_PRESENTATION_MODE].contains(&state);
+        // Windows doesn't say so while "Do not disturb" is on
+        busy || self.is_covered()
+    }
+
+    /// Whether the window in front has no frame and fills its whole screen, and that is the island's screen as well.
+    fn is_covered(&self) -> bool {
+        // SAFETY: asks about a window, which may be gone already, and fills in structures of the size they are told.
+        unsafe {
+            let front = GetForegroundWindow();
+            let style = GetWindowLongW(front, GWL_STYLE) as u32;
+            if front.is_null() || front == self.hwnd || style & WS_CAPTION == WS_CAPTION || IsWindowVisible(front) == 0
+            {
+                return false;
+            }
+            let mut class = [0u16; 32];
+            let length = GetClassNameW(front, class.as_mut_ptr(), class.len() as i32).max(0) as usize;
+            let desktop =
+                ["Progman", "WorkerW", "Shell_TrayWnd", "Windows.UI.Core.CoreWindow", "XamlExplorerHostIslandWindow"];
+            if desktop.contains(&String::from_utf16_lossy(&class[..length]).as_str()) {
+                return false;
+            }
+            let screen = MonitorFromWindow(front, MONITOR_DEFAULTTONEAREST);
+            let mut info: MONITORINFO = std::mem::zeroed();
+            info.cbSize = size_of::<MONITORINFO>() as u32;
+            let mut r: RECT = std::mem::zeroed();
+            if screen != self.screen() || GetMonitorInfoW(screen, &mut info) == 0 || GetWindowRect(front, &mut r) == 0 {
+                return false;
+            }
+            let all = info.rcMonitor;
+            r.left <= all.left && r.top <= all.top && r.right >= all.right && r.bottom >= all.bottom
+        }
     }
 
     /// Leaves the island out of screenshots and shared screens. Windows can do that since version 2004; before, it would
