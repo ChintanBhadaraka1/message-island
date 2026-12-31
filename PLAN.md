@@ -137,7 +137,7 @@ Take the first item that is not ticked.
 
 ### Phase 4: files
 - [x] 4.1 Windows setup file, per user, no admin rights, with install, update and removal tried on the Windows runner
-- [ ] 4.2 Linux .deb, AppImage and .tar.gz
+- [x] 4.2 Linux .deb, AppImage and .tar.gz
 - [ ] 4.3 macOS app in a zip
 - [ ] 4.4 Size, RAM, CPU and delay measured on the runners; unused crates and features removed; numbers written in README.md
 
