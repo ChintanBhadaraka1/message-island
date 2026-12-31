@@ -83,6 +83,25 @@ Measure, and write real numbers with the machine they were measured on. Never pu
 - Name: Message Island, "for Microsoft Teams" only as a description. No Microsoft or Teams logo, icon or purple look-alike branding anywhere.
   Every public page says it is unofficial.
 
+### What Windows does (item 1.3, measured on GitHub's PCs with Windows 11 build 26200, Server 2025 and Server 2022 on 31 Dec 2026)
+
+`test/probe` sends made-up toasts and times everything; `.github/workflows/probe.yml` runs it again.
+
+- Without package identity, `GetAccessStatus`, `RequestAccessAsync`, `GetNotificationsAsync` and `RemoveNotification` work, and
+  `NotificationChanged` fails with 0x80070490. Windows 11 allowed access without asking; the two servers start with "Deny".
+- **Chosen signal: `RegNotifyChangeKeyValue` on `HKCU\Software\Microsoft\Windows\CurrentVersion\Notifications\Settings`.** For every
+  notification, Windows writes `LastNotificationAddedTime` into the key of the app. The change came 6 to 58 ms (mostly 12 ms) after the
+  toast was sent, every time, also with banners off and for five toasts in half a second. It costs nothing while nothing happens, and the
+  value says which app it was, so the list is read only when Teams has a new notification.
+- The banner hook (`EVENT_OBJECT_UNCLOAKED`) came after 0.09 to 0.2 s or not at all, and the watch on the notification folder came on only one of the
+  three systems. Neither is used.
+- Reading the list takes about 10 ms, but another project measured that each read makes Windows write about 6 MB to its database while a
+  notification exists (github.com/devcode90/Dynamic-Island-for-Windows, issue 247). So there is no read every few seconds. The safety
+  read is every 5 minutes, and when Teams comes to the front or the list is opened (that finds notifications which are gone).
+- After access is taken away in Settings, the status changes at once and reading fails with 0x80070005.
+- **The listener does not hand over the website of a browser notification.** Teams in a plain browser tab can't be told apart from other
+  websites on Windows, so it is not shown. Teams installed as an app from Edge or Chrome has its own app id.
+
 ## Progress
 
 Take the first item that is not ticked.
@@ -90,7 +109,7 @@ Take the first item that is not ticked.
 ### Phase 1: base and proof
 - [x] 1.1 Bring over the shell from Cricket Island: it builds, shows an empty pill, renders named views with `--screenshot <file>`; tests, fmt, clippy pass
 - [x] 1.2 `.github/workflows/build.yml`: format, clippy, tests, release builds on Windows, Linux and macOS for pushes to main; artifacts kept 7 days; actions pinned by commit; read-only permissions
-- [ ] 1.3 Proof on the Windows runner: a small test program sends a toast, the listener reads it, and each wake-up signal is timed. Write the result and the choice under Decisions
+- [x] 1.3 Proof on the Windows runner: a small test program sends a toast, the listener reads it, and each wake-up signal is timed. Write the result and the choice under Decisions
 - [ ] 1.4 Message model, Teams recognition, duplicates, queue and grouping as plain Rust with thorough tests
 
 ### Phase 2: reading messages
@@ -125,3 +144,5 @@ One line for each choice made without asking the owner.
 - The live blur of Cricket Island's glass is left out: it needs a program that keeps looking at the screen, which costs power and doesn't suit an app for private messages. The glass is dense instead.
 - Shortcuts are Ctrl+Alt+M (open the list) and Ctrl+Alt+Shift+M (pause), because Cricket Island already uses Ctrl+Alt+P and I.
 - The icon is drawn by code (`src/icon.rs`); `setup/icons.sh` makes the picture files from it.
+- On Linux, Firefox doesn't say which website a notification is from, so Teams in Firefox can't be shown there. The guide says so.
+- Nobody has published what Teams' own notifications look like, so any text is accepted: the first line is the sender, and with three parts the middle one is the chat or channel. Calls are recognised by the usual words in some languages, only for the sign and a longer stay.
