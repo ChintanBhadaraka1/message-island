@@ -466,7 +466,24 @@ mod tests {
         // Taking one out of Windows' list
         toast(TEAMS, &["Asha Rao", "To be removed"]);
         let id = arrived(&from)[0].id.clone();
+        let there = || {
+            let all = UserNotificationListener::Current().unwrap().GetNotificationsAsync(NotificationKinds::Toast);
+            all.unwrap().join().unwrap().into_iter().any(|n| super::id(&n).unwrap().0 == id)
+        };
+        assert!(there());
         source.remove(vec![id.clone()]);
+        std::thread::sleep(Duration::from_millis(500));
+        assert!(!there(), "Windows has let it go");
+        source.check();
+        std::thread::sleep(Duration::from_secs(2));
+        assert!(
+            !from.try_iter().any(|n| matches!(n, News::Gone(ids) if ids.contains(&id))),
+            "nobody has read it, so it doesn't count as gone"
+        );
+        // Cleared by the person or by Teams
+        toast(TEAMS, &["Asha Rao", "To be cleared"]);
+        let id = arrived(&from)[0].id.clone();
+        ToastNotificationManager::History().unwrap().ClearWithId(&HSTRING::from(TEAMS)).unwrap();
         std::thread::sleep(Duration::from_millis(500));
         source.check();
         loop {
