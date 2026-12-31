@@ -1,0 +1,123 @@
+# Message Island: the plan
+
+Goal: a very small always-on-top "dynamic island" that shows Microsoft Teams messages in real time on Windows, Linux and macOS,
+with a public landing page, downloads and a setup guide. The owner wants a complete first version by 07:00 India time (01:30 UTC) on 1 Jan 2027.
+
+## How it gets messages
+
+It reads the notifications that Teams already gives to the operating system. No Microsoft sign-in, no Graph API, no server.
+It can only show what Teams shows as a notification: muted chats, Do Not Disturb, the chat that is open in front, and messages read
+elsewhere may give none. Say this plainly on the site and in the guide.
+
+### Windows (first)
+- `UserNotificationListener` through WinRT. As reported by several projects in 2026, `RequestAccessAsync`, `GetNotificationsAsync` and
+  `RemoveNotification` work without package identity, but subscribing to `NotificationChanged` fails with 0x80070490 in an unpackaged
+  program. Prove both on the Windows runner before building on them.
+- So: a wake-up signal, then one read of the list. Try these signals and keep the cheapest reliable set:
+  1. a `SetWinEventHook` for the notification banner window that Windows shows;
+  2. a change watch (`ReadDirectoryChangesW`) on the user's Windows notification folder, only as a "something changed" signal.
+     Never open or parse that database.
+  3. a slow safety read (about every 3 to 5 s) for when banners are off or a signal is missed.
+  If package identity turns out to be possible without a paid certificate and without scary steps for users, prefer the real event.
+- Pick out Teams by app id (new Teams: `MSTeams_8wekyb3d8bbwe!MSTeams`; also classic, and Teams as a web app in Edge or Chrome if it can be
+  recognised). Check the ids against current sources. The list of ids lives in one place and has tests.
+- Access denied, revoked or not asked: the island says so and opens `ms-settings:privacy-notifications`. A revoked listener returns an
+  empty list without an error, so check the access status before trusting an empty list.
+
+### Linux
+- Microsoft has no native Teams app for Linux: people use the web app in Edge, Chrome or Firefox, or the community "teams-for-linux" client.
+- Watch `org.freedesktop.Notifications.Notify` calls on the session bus with a monitor connection (`BecomeMonitor`). It is event driven.
+  Never replace the desktop's notification server. Also handle the portal route (`org.freedesktop.portal.Notification`) if browsers use it.
+- Recognise Teams by app name, desktop entry and the web origin that browsers add. A plain browser notification that is not from Teams must
+  not be shown.
+
+### macOS
+- There is no public API for other apps' notifications. Watch Notification Center's banners with an `AXObserver` on
+  `com.apple.notificationcenterui` (needs the Accessibility permission). The layout changes between macOS versions, so the parser works on
+  a plain tree, is tested on saved trees, and fails quietly.
+- Do not read the notification database and never ask for Full Disk Access.
+- The app is not signed with a paid Apple certificate; the guide must explain the first opening.
+
+### The Teams setting everyone needs
+Teams > Settings > Notifications: the notification style must be Windows (or Mac), not "Teams built-in", or nothing reaches the system.
+The app can't see that setting. First start therefore shows a short setup view with this step, and a "Try it" button that plays a sample message.
+
+## Targets
+
+| | Target |
+|---|---|
+| Download | under 8 MB on Windows; as small as possible on the others |
+| RAM, resting | under 30 MB |
+| CPU, nothing happening | close to 0% |
+| From notification to island | under 0.5 s, usually much less |
+
+Measure, and write real numbers with the machine they were measured on. Never publish a number that was not measured.
+"No delay" can only be promised from the moment the system has the notification. Teams' own delay is outside the app. Don't write "zero delay".
+
+## Behaviour
+
+- Resting: a very small pill with an unread count, or nothing at all when there is nothing unread (a setting; default: hide).
+- New message: the island grows with sender, chat or channel, and a preview, then shrinks after about 6 s. Resting the pointer keeps it open.
+- Several at once: a short queue; many from one chat become one card with a count. A burst of 100 must not freeze it or play 100 animations.
+- Hover: the last few messages, newest first. Click a message: bring Teams to the front (open that chat only if the system offers a
+  supported way). Dismiss one, or clear all.
+- Calls and meeting notices: show them as such when they can be recognised, else as a normal message. The island never answers a call.
+- Never the same notification twice, also after sleep, restart or a changed notification. Old notifications from before the start are only counted, not played.
+- Hide text mode ("New message from Asha"), and hide sender too. Pause (for 1 hour, until tomorrow, until resumed). Do not cover full-screen
+  apps, games or presentations, and hide text while the screen is known to be shared or recorded if the system tells us; on Windows offer
+  "keep out of screenshots and screen sharing" (`SetWindowDisplayAffinity`), on by default.
+- Optional: remove the system's own banner after showing it is OFF by default, and never removes anything that isn't from Teams.
+- Tray menu, position, theme (system, dark, light), start with the system, shortcuts, single instance, several screens, scaling, sleep and wake,
+  reduced motion, right-to-left text, emoji, very long names, empty bodies, and languages other than English.
+- Privacy: message text lives in memory only (last 20), never on disk, never in logs, no network use at all. No update check in the first version.
+
+## Decisions
+
+- Reuse the window shell, glass, tray, settings, single instance, packaging and tests of the owner's Cricket Island
+  (public: https://github.com/ChintanBhadaraka1/cricket-island, MIT, folder `rust/`). Copy what is needed and remove everything about cricket,
+  networking and Android. Read its PLAN.md first: it explains hard-won choices.
+- The crate is at the root of this repo. Slint with the software renderer, version pinned as in Cricket Island.
+- Reading notifications (`src/source/`, one file per system) knows nothing about the UI. Text from notifications is untrusted: never panic,
+  never treat it as markup, cut it to a safe length.
+- Slint's royalty-free licence asks for credit: "Made with Slint" in the app and the Slint badge on the site and in the README.
+- Name: Message Island, "for Microsoft Teams" only as a description. No Microsoft or Teams logo, icon or purple look-alike branding anywhere.
+  Every public page says it is unofficial.
+
+## Progress
+
+Take the first item that is not ticked.
+
+### Phase 1: base and proof
+- [ ] 1.1 Bring over the shell from Cricket Island: it builds, shows an empty pill, renders named views with `--screenshot <file>`; tests, fmt, clippy pass
+- [ ] 1.2 `.github/workflows/build.yml`: format, clippy, tests, release builds on Windows, Linux and macOS for pushes to main; artifacts kept 7 days; actions pinned by commit; read-only permissions
+- [ ] 1.3 Proof on the Windows runner: a small test program sends a toast, the listener reads it, and each wake-up signal is timed. Write the result and the choice under Decisions
+- [ ] 1.4 Message model, Teams recognition, duplicates, queue and grouping as plain Rust with thorough tests
+
+### Phase 2: reading messages
+- [ ] 2.1 Windows source with access flow and recovery
+- [ ] 2.2 Linux source, tested in the cloud against a private session bus with `Notify` calls shaped like Edge, Chrome, Firefox and teams-for-linux
+- [ ] 2.3 macOS source with the Accessibility flow and saved-tree tests
+
+### Phase 3: the island
+- [ ] 3.1 Look: resting pill, message card, call card, dark and light, own icon; a design of its own that looks finished
+- [ ] 3.2 Hover list, click, dismiss, clear, queue and smooth size changes
+- [ ] 3.3 First-start setup view, permission-missing view, "Try it" sample
+- [ ] 3.4 Settings, tray menu, pause, hide text, shortcuts, position, theme, start with the system, single instance
+- [ ] 3.5 Full screen, screen sharing, several screens, scaling, sleep and wake, reduced motion
+
+### Phase 4: files
+- [ ] 4.1 Windows setup file, per user, no admin rights, with install, update and removal tried on the Windows runner
+- [ ] 4.2 Linux .deb, AppImage and .tar.gz
+- [ ] 4.3 macOS app in a zip
+- [ ] 4.4 Size, RAM, CPU and delay measured on the runners; unused crates and features removed; numbers written in README.md
+
+### Phase 5: public
+- [ ] 5.1 Landing page in `docs/` (GitHub Pages): what it is with real pictures of the app, a download for each system that picks the visitor's system first, honest limits, privacy, unofficial notice, Slint badge. Fast, works on phones, without tracking
+- [ ] 5.2 Setup guide `docs/guide.html`, step by step for each system: download, the "unknown app" warning, the permission, the Teams setting, start with the system, a table of problems and fixes, update and removal
+- [ ] 5.3 `.github/workflows/release.yml`: publishes the version of Cargo.toml when `RELEASE` on main names it, only if that release doesn't exist and every build passed; adds SHA-256 sums
+- [ ] 5.4 Full review of the behaviour list above, code, privacy promises and texts; fix what is missing
+- [ ] 5.5 Release 0.9.0 as a beta, then check that every download link on the live page works
+
+## Assumptions
+
+One line for each choice made without asking the owner.
