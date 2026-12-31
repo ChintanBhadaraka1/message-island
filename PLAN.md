@@ -132,7 +132,7 @@ Take the first item that is not ticked.
 - [x] 3.1 Look: resting pill, message card, call card, dark and light, own icon; a design of its own that looks finished
 - [x] 3.2 Hover list, click, dismiss, clear, queue and smooth size changes
 - [x] 3.3 First-start setup view, permission-missing view, "Try it" sample
-- [ ] 3.4 Settings, tray menu, pause, hide text, shortcuts, position, theme, start with the system, single instance
+- [x] 3.4 Settings, tray menu, pause, hide text, shortcuts, position, theme, start with the system, single instance
 - [ ] 3.5 Full screen, screen sharing, several screens, scaling, sleep and wake, reduced motion
 
 ### Phase 4: files

@@ -9,6 +9,16 @@ Tick what is fine, or write under it what you saw. The next run fixes written pr
 - [ ] The sender is on the first line and the message below it. In a group chat or channel, its name is in green between the two. **This is the most important check: nobody has published what Teams' notifications look like, so please write down what looks wrong** (without private text).
 - [ ] It comes at about the same moment as the notification of Windows.
 
+- [ ] Its icon (a white bubble on sea green) is next to the clock, maybe behind the small arrow. A click opens the last messages, a right click opens the menu.
+- [ ] The text is sharp and nothing is cut off, also at 125% or 150% scaling, in the dark and in the light theme.
+- [ ] Growing and shrinking looks smooth, without flicker.
+- [ ] Ctrl+Alt+M opens the last messages and Ctrl+Alt+Shift+M pauses, also while you are in another app.
+- [ ] A click on a message brings Teams to the front.
+- [ ] While you share your screen in a Teams meeting, the others don't see the island. (Ask somebody, or look at a recording.)
+- [ ] With two screens: the island is on the main one, or on the one with the pointer if you choose that in the menu.
+- [ ] After the PC was asleep or locked, new messages come again.
+- [ ] A Teams call shows up as a call, if Teams gives Windows a notification for it at all.
+
 ## Linux, if you have one
 
 - [ ] A message in Teams (Edge, Chrome or "Teams for Linux") shows up in the island, together with the desktop's own notification.

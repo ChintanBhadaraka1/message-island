@@ -8,7 +8,7 @@ if [ -z "${ISLAND_TEST:-}" ]; then
   export ISLAND_TEST=1
   exec xvfb-run -a -s '-screen 0 1280x720x24' dbus-run-session -- "$0" "$app" "$pictures"
 fi
-export ISLAND_PROFILE; ISLAND_PROFILE=$(mktemp -d); trap 'rm -rf "$ISLAND_PROFILE"' EXIT
+export ISLAND_PROFILE XDG_CONFIG_HOME; ISLAND_PROFILE=$(mktemp -d); XDG_CONFIG_HOME=$ISLAND_PROFILE/config; trap 'rm -rf "$ISLAND_PROFILE"' EXIT
 p= WIDTH=0 HEIGHT=0 X=0 Y=0
 check() { if eval "$2"; then echo "ok: $1"; else echo "FAILED: $1 (${WIDTH:-} x ${HEIGHT:-})"; picture failed; kill $p 2>/dev/null; exit 1; fi; }
 size() {
@@ -36,7 +36,12 @@ size; move $((X + 74)) $((Y + HEIGHT - 91)); xdotool click 1
 check 'Try it shows a sample message' 'until_ok "[ \$WIDTH = 416 ]"'
 away
 check 'and then the setup view comes back' 'until_ok "[ \$HEIGHT -gt 350 ]" 100'
-sleep 0.5; size; move $((X + 160)) $((Y + HEIGHT - 91)); xdotool click 1; sleep 0.8; away
+start=$XDG_CONFIG_HOME/autostart/message-island.desktop
+sleep 0.5; size; move $((X + 99)) $((Y + HEIGHT - 135)); xdotool click 1; sleep 0.5
+check 'Start when I log in can be turned on' 'grep -q "^Exec=.*message-island" "$start"'
+xdotool click 1; sleep 0.5
+check 'and off again' '[ ! -e "$start" ]'
+size; move $((X + 160)) $((Y + HEIGHT - 91)); xdotool click 1; sleep 0.8; away
 check 'Done closes it, and nothing is left on the screen' 'until_ok "[ \$WIDTH = 0 ]"'
 check 'the choice is saved' 'grep -q "ready = on" "$ISLAND_PROFILE/settings.txt"'
 
@@ -64,7 +69,7 @@ xdotool key ctrl+alt+shift+m; sleep 0.3; teams 'Asha Rao' 'During a pause'; slee
 check 'a pause only counts' 'size; [ $WIDTH -gt 0 ] && [ $WIDTH -lt 160 ]'
 picture paused
 xdotool key ctrl+alt+shift+m; sleep 0.3
-start=$(date +%s%N); teams 'Person' 'Burst' 100
+teams 'Person' 'Burst' 100
 check 'a burst of 100 brings one card' 'until_ok "[ \$WIDTH = 416 ]"'
 sleep 1; picture burst
 xdotool mousemove 640 25; sleep 9
@@ -105,3 +110,25 @@ check 'it does nothing while nothing happens' '[ $((b - a)) -le 2 ]'
 ! grep -rlE 'Asha|Lunch|Burst' "$ISLAND_PROFILE" || { echo 'FAILED: a message is on the disk'; exit 1; }
 echo 'ok: no message is on the disk'
 kill $p; wait $p && echo 'ok: it quits cleanly'
+
+# Another place, always visible, and only the sender
+printf '%s\n' 'ready = on' 'position = bottom-right' 'always-visible = on' 'show = sender' 'theme = light' 'pause = no' > "$ISLAND_PROFILE/settings.txt"
+"$app" & p=$!
+check 'the small pill stays when that was chosen' 'until_ok "[ \$WIDTH -gt 40 ] && [ \$WIDTH -lt 160 ]"'
+check 'it is in the corner at the bottom' '[ $((X + WIDTH - 22)) = 1268 ] && [ $((Y + HEIGHT - 22)) = 712 ]'
+teams 'Asha Rao' 'Nobody should read this'
+check 'a card grows out of the same corner' 'until_ok "[ \$WIDTH = 416 ]" && [ $((X + WIDTH - 22)) = 1268 ] && [ $((Y + HEIGHT - 22)) = 712 ]'
+sleep 0.5; picture corner
+kill $p; wait $p && echo 'ok: it quits cleanly again'
+
+# Two screens side by side at 150%, and the pointer on the right one
+if xrandr --setmonitor left 640/170x720/190+0+0 none 2>/dev/null && xrandr --setmonitor right 640/170x720/190+640+0 none 2>/dev/null; then
+  echo 'Xft.dpi: 144' | xrdb -merge
+  printf '%s\n' 'ready = on' 'screen = pointer' > "$ISLAND_PROFILE/settings.txt"
+  xdotool mousemove 1000 600
+  "$app" & p=$!; sleep 1.5
+  teams 'Asha Rao' 'Over here'
+  check 'the card comes on the screen with the pointer, in the right size' 'until_ok "[ \$WIDTH = 624 ]" && [ $((X + WIDTH / 2)) = 960 ]'
+  sleep 0.5; picture second-screen
+  kill $p; wait $p && echo 'ok: it quits cleanly once more'
+fi
