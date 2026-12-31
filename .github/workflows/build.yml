@@ -39,7 +39,7 @@ jobs:
       - run: cargo clippy --locked --all-targets --target ${{ matrix.target }} -- -D warnings
       - run: cargo test --locked --target ${{ matrix.target }}
       - name: Real notifications
-        if: matrix.name == 'windows'
+        if: matrix.name != 'linux'
         run: cargo test --locked --target ${{ matrix.target }} -- --ignored --nocapture --test-threads 1
       - run: cargo build --locked --release --target ${{ matrix.target }}
       - name: Size and pictures
