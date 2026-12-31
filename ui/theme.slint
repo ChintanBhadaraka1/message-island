@@ -1,4 +1,4 @@
-// Colours of both themes.
+// Colours of both themes, and what Rust paints.
 export global Theme {
     in property <bool> dark: true;
     in property <string> font;
@@ -6,7 +6,7 @@ export global Theme {
     in property <bool> calm;
 
     out property <color> ink: dark ? #f7fafa : #12181b;
-    out property <color> soft: dark ? rgba(232, 242, 244, 0.72) : rgba(18, 24, 27, 0.70);
+    out property <color> soft: dark ? rgba(232, 242, 244, 0.72) : rgba(18, 24, 27, 0.72);
     out property <color> line: dark ? rgba(255, 255, 255, 0.11) : rgba(0, 0, 0, 0.10);
     out property <color> fill: dark ? rgba(255, 255, 255, 0.10) : rgba(10, 40, 50, 0.07);
     out property <color> fill2: dark ? rgba(255, 255, 255, 0.19) : rgba(10, 40, 50, 0.14);
@@ -17,4 +17,10 @@ export global Theme {
     out property <color> coral: dark ? #ff8a6b : #c8431f;
     out property <color> on-coral: dark ? #2d0c02 : #ffffff;
     out property <color> amber: dark ? #ffd27a : #865300;
+}
+
+export global Paint {
+    pure callback glass(float, float, float, float, float, float, float, bool) -> image;
+    // Name, colour and size of a sign
+    pure callback sign(string, color, float) -> image;
 }

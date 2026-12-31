@@ -124,6 +124,7 @@ pub fn read(raw: &Raw) -> Option<Message> {
 }
 
 /// Whether notifications of this app id can be from Teams. Used before reading them, so it says yes in doubt.
+#[cfg_attr(not(windows), allow(dead_code))]
 pub fn may_be(app: &str) -> bool {
     let app = app.to_lowercase();
     app.contains("teams") || app.contains("_crx_")

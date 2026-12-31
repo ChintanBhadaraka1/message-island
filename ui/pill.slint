@@ -1,0 +1,40 @@
+import { Theme } from "theme.slint";
+import { Avatar, Line, Sign } from "parts.slint";
+
+export struct PillData {
+    count: string, // unread messages; empty when there are none
+    initials: string,
+    tone: int,
+    paused: bool,
+    trouble: bool, // no access to notifications
+}
+
+// The island at rest.
+export component Pill inherits Rectangle {
+    in property <PillData> data;
+    width: row.preferred-width;
+    height: 28px;
+    row := HorizontalLayout {
+        padding-left: root.data.count == "" ? 9px : 4px;
+        padding-right: root.data.count == "" ? 9px : 11px;
+        spacing: 7px;
+        if root.data.count != "": VerticalLayout {
+            alignment: center;
+            Avatar { size: 20px; initials: root.data.initials; tone: root.data.tone; }
+        }
+        if root.data.count == "" && !root.data.paused && !root.data.trouble: VerticalLayout {
+            alignment: center;
+            Sign { name: "bubble"; size: 15px; color: Theme.sea; }
+        }
+        if root.data.count != "": Line { text: root.data.count; weight: 650; height: 28px; }
+        if root.data.paused: VerticalLayout {
+            alignment: center;
+            Sign { name: "pause"; size: 14px; color: Theme.amber; }
+        }
+        if root.data.trouble: VerticalLayout {
+            alignment: center;
+            Sign { name: "alert"; size: 15px; color: Theme.amber; }
+        }
+        if root.data.trouble && root.data.count == "": Line { text: "No access"; weight: 600; size: 12px; height: 28px; }
+    }
+}

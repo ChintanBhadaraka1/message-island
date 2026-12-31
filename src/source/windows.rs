@@ -1,1 +1,431 @@
-//! Written in item 2.1.
+//! Windows: reads the notification list through `UserNotificationListener`, the part of Windows made for this.
+//!
+//! A program without package identity isn't told about new notifications, and asking again and again would keep the PC
+//! busy. But Windows notes the time of the last notification of each app in the registry, and it can wake us up when
+//! something changes there. So this thread sleeps until then, and reads the list only when the app was Teams. PLAN.md has
+//! the measurements.
+
+use super::{Access, News, Raw, teams};
+use crate::platform::wide;
+use std::collections::{BTreeMap, HashSet};
+use std::ptr::{null, null_mut};
+use std::sync::{Arc, Mutex, PoisonError};
+use std::time::{Duration, Instant};
+use windows::UI::Notifications::Management::{UserNotificationListener, UserNotificationListenerAccessStatus};
+use windows::UI::Notifications::{NotificationKinds, UserNotification};
+use windows::core::Result;
+use windows_sys::Win32::Foundation::{ERROR_SUCCESS, HANDLE, WAIT_OBJECT_0};
+use windows_sys::Win32::System::Registry::*;
+use windows_sys::Win32::System::Threading::{CreateEventW, SetEvent, WaitForMultipleObjects};
+
+const SETTINGS: &str = r"Software\Microsoft\Windows\CurrentVersion\Notifications\Settings";
+/// Everything is read again this often, in case a signal got lost.
+const SAFETY: Duration = Duration::from_secs(300);
+/// Without the signal from the registry, the list has to be read this often.
+const BLIND: Duration = Duration::from_secs(4);
+/// While access is denied, this looks whether it was allowed.
+const DENIED: Duration = Duration::from_secs(2);
+/// In a burst, the list is read at most this often.
+const CALM: Duration = Duration::from_millis(150);
+
+/// What the app asks the thread to do.
+#[derive(Default)]
+struct Asked {
+    check: bool,
+    remove: Vec<String>,
+}
+
+/// A handle that any thread can use. Windows allows that for events.
+#[derive(Clone, Copy)]
+struct Event(HANDLE);
+// SAFETY: an event handle is only a number, and `SetEvent` may be called from any thread.
+unsafe impl Send for Event {}
+// SAFETY: as above.
+unsafe impl Sync for Event {}
+
+impl Event {
+    /// Goes back to sleep by itself after it has woken someone.
+    fn new() -> Self {
+        // SAFETY: an event without a name. It lives as long as the program.
+        Self(unsafe { CreateEventW(null(), 0, 0, null()) })
+    }
+    fn set(self) {
+        // SAFETY: an event from `new`.
+        unsafe { SetEvent(self.0) };
+    }
+}
+
+pub struct Source {
+    asked: Arc<Mutex<Asked>>,
+    call: Event,
+}
+
+impl Source {
+    pub fn start(tell: impl Fn(News) + Send + 'static) -> Self {
+        let source = Self { asked: Arc::default(), call: Event::new() };
+        let (asked, call) = (source.asked.clone(), source.call);
+        std::thread::spawn(move || Reader::new(tell).run(&asked, call));
+        source
+    }
+    /// For the demo, which reads nothing.
+    pub fn none() -> Self {
+        Self { asked: Arc::default(), call: Event::new() }
+    }
+    fn ask(&self, change: impl FnOnce(&mut Asked)) {
+        change(&mut self.asked.lock().unwrap_or_else(PoisonError::into_inner));
+        self.call.set();
+    }
+    /// Reads the list soon, for example because Teams came to the front and may have taken notifications away.
+    pub fn check(&self) {
+        self.ask(|a| a.check = true);
+    }
+    /// Takes notifications of Teams out of Windows' list. Only ids that this source has handed out can be meant.
+    pub fn remove(&self, ids: Vec<String>) {
+        self.ask(|a| a.remove.extend(ids));
+    }
+}
+
+struct Reader<T: Fn(News)> {
+    tell: T,
+    state: Option<Access>,
+    /// Ids of the notifications that Windows has now
+    known: HashSet<String>,
+    /// Whether the list was read since access was allowed
+    fresh: bool,
+    read_at: Instant,
+}
+
+impl<T: Fn(News)> Reader<T> {
+    fn new(tell: T) -> Self {
+        Self { tell, state: None, known: HashSet::new(), fresh: false, read_at: Instant::now() }
+    }
+
+    fn say(&mut self, new: Access) {
+        if self.state.replace(new) != Some(new) {
+            (self.tell)(News::Access(new));
+        }
+    }
+
+    fn run(mut self, asked: &Mutex<Asked>, call: Event) {
+        let changed = Event::new();
+        let mut watch = Watch::open(changed);
+        let mut times = teams_times();
+        self.look();
+        loop {
+            // Ask for the next signal first and look afterwards, so nothing falls in between.
+            let signal = watch.as_mut().is_some_and(Watch::arm);
+            let now = teams_times();
+            if now != times {
+                times = now;
+                self.look_for_new();
+                continue;
+            }
+            let limit = match self.state {
+                Some(Access::Allowed) if signal => SAFETY,
+                Some(Access::Allowed) => BLIND,
+                _ => DENIED,
+            };
+            let events = [call.0, changed.0];
+            // SAFETY: two handles that live as long as the program.
+            let woken = unsafe { WaitForMultipleObjects(2, events.as_ptr(), 0, limit.as_millis() as u32) };
+            if woken == WAIT_OBJECT_0 + 1 {
+                continue; // the loop looks at the times
+            }
+            let todo = std::mem::take(&mut *asked.lock().unwrap_or_else(PoisonError::into_inner));
+            self.remove(&todo.remove);
+            if woken != WAIT_OBJECT_0 || todo.check || self.state != Some(Access::Allowed) {
+                self.look();
+            }
+            if watch.is_none() {
+                watch = Watch::open(changed);
+            }
+        }
+    }
+
+    /// Teams has a new notification. It can take a moment until it's in the list.
+    fn look_for_new(&mut self) {
+        std::thread::sleep(CALM.saturating_sub(self.read_at.elapsed()));
+        for wait in [0, 15, 30, 60, 120, 250, 500] {
+            std::thread::sleep(Duration::from_millis(wait));
+            if self.look() || self.state != Some(Access::Allowed) {
+                return;
+            }
+        }
+    }
+
+    /// Reads the list and tells what is different. True: there was something new.
+    fn look(&mut self) -> bool {
+        self.read_at = Instant::now();
+        let all = match read_all() {
+            Ok(Some(all)) => all,
+            other => {
+                self.say(if other.is_ok() { Access::Denied } else { Access::Broken });
+                self.fresh = false;
+                return false;
+            }
+        };
+        self.say(Access::Allowed);
+        let now: HashSet<String> = all.iter().map(|r| r.id.clone()).collect();
+        let gone: Vec<String> = self.known.difference(&now).cloned().collect();
+        if !gone.is_empty() {
+            (self.tell)(News::Gone(gone));
+        }
+        let mut new: Vec<_> = all.iter().filter(|r| !self.known.contains(&r.id)).filter_map(teams::read).collect();
+        new.sort_by_key(|m| m.time);
+        self.known = now;
+        let found = !new.is_empty();
+        let first = !std::mem::replace(&mut self.fresh, true);
+        if first || found {
+            (self.tell)(if first { News::Found(new) } else { News::Arrived(new) });
+        }
+        found
+    }
+
+    fn remove(&self, ids: &[String]) {
+        if ids.is_empty() {
+            return;
+        }
+        let Ok(listener) = UserNotificationListener::Current() else { return };
+        for id in ids.iter().filter(|id| self.known.contains(*id)) {
+            if let Some(n) = id.split('-').next().and_then(|n| n.parse().ok()) {
+                let _ = listener.RemoveNotification(n);
+            }
+        }
+    }
+}
+
+/// All notifications that can be from Teams. None: Windows doesn't let us read them.
+fn read_all() -> Result<Option<Vec<Raw>>> {
+    let listener = UserNotificationListener::Current()?;
+    let allowed = UserNotificationListenerAccessStatus::Allowed;
+    // Without access the list can be empty instead of an error, so this comes first.
+    let mut status = listener.GetAccessStatus()?;
+    if status == UserNotificationListenerAccessStatus::Unspecified {
+        status = listener.RequestAccessAsync()?.join()?; // nobody has decided yet
+    }
+    if status != allowed {
+        return Ok(None);
+    }
+    let list = listener.GetNotificationsAsync(NotificationKinds::Toast)?.join()?;
+    // One that can't be read, for example because its app was just removed, doesn't stop the others.
+    Ok(Some(list.into_iter().filter_map(|n| read(&n).ok().flatten()).collect()))
+}
+
+fn read(n: &UserNotification) -> Result<Option<Raw>> {
+    let info = n.AppInfo()?;
+    let app = info.AppUserModelId()?.to_string();
+    if !teams::may_be(&app) {
+        return Ok(None); // texts of other apps are never read
+    }
+    let name = info.DisplayInfo().and_then(|d| d.DisplayName()).map(|n| n.to_string()).unwrap_or_default();
+    let time = n.CreationTime()?.UniversalTime;
+    let mut texts = Vec::new();
+    for binding in n.Notification()?.Visual()?.Bindings()? {
+        if texts.is_empty() {
+            texts = binding.GetTextElements()?.into_iter().filter_map(|t| Some(t.Text().ok()?.to_string())).collect();
+        }
+    }
+    let mut texts = texts.into_iter();
+    Ok(Some(Raw {
+        // The numbers start again after Windows does, so the time is a part of the id.
+        id: format!("{}-{time}", n.Id()?),
+        app,
+        name,
+        title: texts.next().unwrap_or_default(),
+        lines: texts.collect(),
+        time: time / 10_000 - 11_644_473_600_000, // from 1601 in steps of 100 ns to 1970 in milliseconds
+        ..Default::default()
+    }))
+}
+
+/// Wakes us up when Windows writes to the notification settings.
+struct Watch {
+    key: HKEY,
+    event: Event,
+}
+
+impl Watch {
+    fn open(event: Event) -> Option<Self> {
+        let path = wide(SETTINGS);
+        let mut key = null_mut();
+        // SAFETY: opens a key, which is closed in `drop`.
+        let done = unsafe { RegOpenKeyExW(HKEY_CURRENT_USER, path.as_ptr(), 0, KEY_NOTIFY, &mut key) };
+        (done == ERROR_SUCCESS).then_some(Self { key, event })
+    }
+    /// Asks for one more signal. Asking again while one is due does no harm.
+    fn arm(&mut self) -> bool {
+        let what = REG_NOTIFY_CHANGE_LAST_SET | REG_NOTIFY_CHANGE_NAME;
+        // SAFETY: the key and the event are open. This thread stays, which Windows needs for this.
+        unsafe { RegNotifyChangeKeyValue(self.key, 1, what, self.event.0, 1) == ERROR_SUCCESS }
+    }
+}
+impl Drop for Watch {
+    fn drop(&mut self) {
+        // SAFETY: opened in `open`.
+        unsafe { RegCloseKey(self.key) };
+    }
+}
+
+/// When each app that can be Teams showed its last notification, as Windows noted it.
+fn teams_times() -> BTreeMap<String, u64> {
+    let mut times = BTreeMap::new();
+    let (path, value) = (wide(SETTINGS), wide("LastNotificationAddedTime"));
+    let mut key = null_mut();
+    // SAFETY: the key is closed below, and every buffer has the size that Windows is told.
+    unsafe {
+        if RegOpenKeyExW(HKEY_CURRENT_USER, path.as_ptr(), 0, KEY_READ, &mut key) != ERROR_SUCCESS {
+            return times;
+        }
+        for i in 0.. {
+            let mut name = [0u16; 256];
+            let mut length = name.len() as u32;
+            let done =
+                RegEnumKeyExW(key, i, name.as_mut_ptr(), &mut length, null(), null_mut(), null_mut(), null_mut());
+            if done != ERROR_SUCCESS {
+                break;
+            }
+            let app = String::from_utf16_lossy(&name[..length as usize]);
+            if !teams::may_be(&app) {
+                continue;
+            }
+            let (mut time, mut size) = (0u64, 8u32);
+            let to = (&raw mut time).cast();
+            RegGetValueW(key, name.as_ptr(), value.as_ptr(), RRF_RT_REG_QWORD, null_mut(), to, &mut size);
+            times.insert(app, time);
+        }
+        RegCloseKey(key);
+    }
+    times
+}
+
+/// These send real toasts, so they only run on GitHub's PCs: `cargo test -- --ignored`.
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::process::Command;
+    use std::sync::mpsc::{Receiver, channel};
+    use windows::Data::Xml::Dom::XmlDocument;
+    use windows::UI::Notifications::{ToastNotification, ToastNotificationManager};
+    use windows::core::HSTRING;
+
+    const TEAMS: &str = "MSTeams_8wekyb3d8bbwe!MSTeams";
+    const WEB_APP: &str = "MSEdge._crx_ompifgpmddkgmclendfeacglnodjjndh";
+    const OTHER: &str = "Example.Mail";
+    const CONSENT: &str =
+        r"HKCU\Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\userNotificationListener";
+
+    fn set(path: &str, name: &str, kind: &str, value: &str) {
+        let done = Command::new("reg").args(["add", path, "/v", name, "/t", kind, "/d", value, "/f"]).output();
+        assert!(done.unwrap().status.success());
+    }
+    fn toast(app: &str, texts: &[&str]) {
+        let texts: String = texts.iter().map(|t| format!("<text>{t}</text>")).collect();
+        let xml = format!("<toast><visual><binding template=\"ToastGeneric\">{texts}</binding></visual></toast>");
+        let doc = XmlDocument::new().unwrap();
+        doc.LoadXml(&HSTRING::from(xml)).unwrap();
+        let toast = ToastNotification::CreateToastNotification(&doc).unwrap();
+        ToastNotificationManager::CreateToastNotifierWithId(&HSTRING::from(app)).unwrap().Show(&toast).unwrap();
+    }
+    fn next(from: &Receiver<News>) -> News {
+        from.recv_timeout(Duration::from_secs(10)).expect("the source tells something in time")
+    }
+    fn arrived(from: &Receiver<News>) -> Vec<teams::Message> {
+        loop {
+            match next(from) {
+                News::Arrived(all) => return all,
+                News::Gone(_) => {}
+                other => panic!("{other:?}"),
+            }
+        }
+    }
+
+    #[test]
+    #[ignore = "sends real toasts"]
+    fn real_toasts_arrive() {
+        assert!(std::env::var_os("CI").is_some(), "this changes settings of Windows, so it only runs on GitHub");
+        for (app, name) in [(TEAMS, "Microsoft Teams"), (WEB_APP, "Microsoft Teams"), (OTHER, "Mail")] {
+            set(&format!(r"HKCU\Software\Classes\AppUserModelId\{app}"), "DisplayName", "REG_SZ", name);
+        }
+        set(CONSENT, "Value", "REG_SZ", "Allow");
+        toast(TEAMS, &["Old Friend", "From before the start"]);
+        std::thread::sleep(Duration::from_secs(2));
+
+        let (to, from) = channel();
+        let source = Source::start(move |n| {
+            let _ = to.send(n);
+        });
+        assert_eq!(next(&from), News::Access(Access::Allowed));
+        let News::Found(old) = next(&from) else { panic!("old messages come first") };
+        assert!(old.iter().any(|m| m.who == "Old Friend"));
+
+        // One at a time, and how long each takes
+        let mut delays = Vec::new();
+        for i in 0..20 {
+            std::thread::sleep(Duration::from_millis(400));
+            toast(OTHER, &["Shop", "Not for the island"]);
+            let start = Instant::now();
+            toast(TEAMS, &["Asha Rao", "Launch plan", &format!("Message {i}")]);
+            let all = arrived(&from);
+            delays.push(start.elapsed().as_millis());
+            assert_eq!(all.len(), 1);
+            assert_eq!((all[0].who.as_str(), all[0].place.as_str()), ("Asha Rao", "Launch plan"));
+            assert_eq!(all[0].text, format!("Message {i}"));
+        }
+        delays.sort();
+        println!("::notice::From toast to message: median {} ms, slowest {} ms, of 20", delays[10], delays[19]);
+        assert!(delays[19] < 500, "{delays:?}");
+
+        toast(WEB_APP, &["Ben Ito", "नमस्ते 👋"]);
+        assert_eq!(arrived(&from)[0].text, "नमस्ते 👋");
+
+        // Banners off, as many people have it
+        set(&format!(r"HKCU\{SETTINGS}\{TEAMS}"), "ShowBanner", "REG_DWORD", "0");
+        toast(TEAMS, &["Asha Rao", "Without a banner"]);
+        let all = arrived(&from);
+        assert_eq!(all[0].text, "Without a banner");
+
+        // Windows keeps at most 20 for one app, so a burst can lose some; the last one must always come
+        let start = Instant::now();
+        (0..100).for_each(|i| toast(TEAMS, &["Asha Rao", &format!("Burst {i}")]));
+        let mut seen = HashSet::new();
+        while !seen.contains("Burst 99") {
+            for m in arrived(&from) {
+                assert!(seen.insert(m.text), "no message comes twice");
+            }
+        }
+        println!("::notice::A burst of 100 toasts: {} arrived in {} ms", seen.len(), start.elapsed().as_millis());
+
+        // Taking one out of Windows' list
+        toast(TEAMS, &["Asha Rao", "To be removed"]);
+        let id = arrived(&from)[0].id.clone();
+        source.remove(vec![id.clone()]);
+        std::thread::sleep(Duration::from_millis(500));
+        source.check();
+        loop {
+            if let News::Gone(ids) = next(&from)
+                && ids.contains(&id)
+            {
+                break;
+            }
+        }
+
+        // Access taken away and given back. Windows 11 allows it always, so there this can't be tried.
+        set(CONSENT, "Value", "REG_SZ", "Deny");
+        std::thread::sleep(Duration::from_secs(1));
+        source.check();
+        match from.recv_timeout(Duration::from_secs(5)) {
+            Ok(News::Access(Access::Denied | Access::Broken)) => {
+                set(CONSENT, "Value", "REG_SZ", "Allow");
+                assert_eq!(next(&from), News::Access(Access::Allowed));
+                assert!(
+                    matches!(next(&from), News::Found(_)),
+                    "messages from the time without access are only counted"
+                );
+                toast(TEAMS, &["Asha Rao", "Back again"]);
+                assert_eq!(arrived(&from)[0].text, "Back again");
+                println!("::notice::Losing and getting back access works");
+            }
+            other => println!("::warning::Taking away access did nothing: {other:?}"),
+        }
+    }
+}

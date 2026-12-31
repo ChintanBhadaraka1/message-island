@@ -186,6 +186,10 @@ impl Desktop {
     pub fn set_private(&self, on: bool) {
         self.0.native.set_private(on);
     }
+    /// The free height of the island's screen, in logical pixels.
+    pub fn free_height(&self) -> f32 {
+        self.0.native.free_area().height as f32 / self.0.native.scale()
+    }
     /// Whether a full-screen app, a game or a presentation is in front on the island's screen.
     pub fn full_screen(&self) -> bool {
         self.0.native.full_screen()

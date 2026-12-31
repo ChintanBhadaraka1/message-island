@@ -16,6 +16,10 @@ impl Source {
         std::thread::spawn(move || follow(None, tell));
         Self
     }
+    /// For the demo, which reads nothing.
+    pub fn none() -> Self {
+        Self
+    }
     /// Nothing to do: the source keeps trying by itself.
     pub fn check(&self) {}
     /// Linux keeps no list that we could take notifications from.

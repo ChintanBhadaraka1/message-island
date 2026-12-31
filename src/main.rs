@@ -2,14 +2,13 @@
 #![cfg_attr(windows, windows_subsystem = "windows")]
 
 mod app;
-#[allow(dead_code)] // until everything is connected
 mod feed;
 mod glass;
 mod icon;
+mod paint;
 mod pictures;
-#[allow(dead_code, unused_imports)] // until everything is connected
 mod platform;
-#[allow(dead_code, unused_imports)] // until everything is connected
+mod settings;
 mod source;
 mod view;
 
@@ -18,8 +17,11 @@ use std::process::ExitCode;
 slint::include_modules!();
 
 const HELP: &str = "Message Island
+  --demo                    play made-up messages instead of reading real ones
   --screenshot <file.png>   save a picture of the island and quit, with:
-      --view <name>         pill
+      --view <name>         pill, card, chat, group, call, missed, meeting, many, long, plain, hidden, list,
+                            empty, setup, denied, permission or menu
+      --hover               with the pointer on it
       --light               light theme
       --scale <number>      display scaling (default 2)
       --backdrop            put a made-up desktop behind it
@@ -43,12 +45,13 @@ fn main() -> ExitCode {
             scale: value("--scale").and_then(|s| s.parse().ok()).unwrap_or(2.0f32).clamp(0.5, 4.0),
             dark: !has("--light"),
             backdrop: has("--backdrop"),
+            hover: has("--hover"),
         })
     } else if let Some(file) = value("--icon") {
         let size = value("--size").and_then(|s| s.parse().ok()).unwrap_or(256u32).clamp(8, 1024);
         pictures::save_icon(file.as_ref(), size)
     } else {
-        app::run()
+        app::run(app::Options { demo: has("--demo") })
     };
     match done {
         Ok(()) => ExitCode::SUCCESS,

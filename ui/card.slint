@@ -1,0 +1,99 @@
+import { Theme } from "theme.slint";
+import { Avatar, Badge, Line, SignButton, Words } from "parts.slint";
+
+export struct CardData {
+    kind: int, // 0 message, 1 call, 2 missed call, 3 meeting
+    who: string,
+    place: string,
+    text: string,
+    time: string,
+    initials: string,
+    tone: int,
+    more: string, // how many came together; empty for one
+    quiet: bool, // the text is only a remark of the app
+    rtl-who: bool,
+    rtl-text: bool,
+}
+
+// A new message.
+export component Card inherits Rectangle {
+    in property <CardData> data;
+    in property <bool> active;
+    in property <bool> pointed; // the pointer is on the island
+    in property <float> arrive: 1; // 0 to 1 when the text has just changed
+    callback clicked;
+    callback closed;
+
+    width: 372px;
+    height: max(64px, column.preferred-height + 24px);
+
+    touch := TouchArea {
+        enabled: root.active;
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+    Avatar {
+        x: 14px;
+        y: root.data.place == "" && root.data.text == "" ? (parent.height - self.height) / 2 : 13px;
+        size: 38px;
+        initials: root.data.initials;
+        tone: root.data.tone;
+        kind: root.data.kind;
+    }
+    column := VerticalLayout {
+        x: 64px;
+        y: (parent.height - self.preferred-height) / 2;
+        width: parent.width - 64px - 16px;
+        height: self.preferred-height;
+        spacing: 1px;
+        HorizontalLayout {
+            spacing: 7px;
+            name := Line {
+                text: root.data.who;
+                size: 14px;
+                weight: 650;
+                overflow: elide;
+                max-width: self.preferred-width;
+                horizontal-stretch: 1;
+            }
+            if root.data.more != "": VerticalLayout {
+                alignment: center;
+                Badge { text: root.data.more; }
+            }
+            Rectangle { horizontal-stretch: 0.01; min-width: 4px; }
+            Line {
+                text: root.data.time;
+                size: 11.5px;
+                color: Theme.soft;
+                height: 20px;
+                opacity: root.pointed ? 0 : 1;
+                min-width: 22px;
+                horizontal-alignment: right;
+            }
+        }
+        if root.data.place != "": Line {
+            text: root.data.place;
+            size: 12px;
+            weight: 600;
+            color: Theme.sea;
+            overflow: elide;
+        }
+        if root.data.text != "": Words {
+            text: root.data.text;
+            lines: 3;
+            rtl: root.data.rtl-text;
+            color: root.data.quiet ? Theme.soft : Theme.ink;
+            opacity: 0.25 + 0.75 * root.arrive;
+        }
+    }
+    if root.pointed: SignButton {
+        x: parent.width - self.width - 9px;
+        y: 8px;
+        name: "close";
+        label: "Dismiss";
+        active: root.active;
+        clicked => { root.closed(); }
+    }
+    accessible-role: button;
+    accessible-label: root.data.who + ". " + root.data.place + ". " + root.data.text;
+}

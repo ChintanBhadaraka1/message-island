@@ -1,0 +1,171 @@
+import { Theme } from "theme.slint";
+import { Avatar, Badge, Line, Link, SignButton, Words } from "parts.slint";
+import { CardData } from "card.slint";
+
+export struct Row {
+    card: CardData,
+    unread: bool,
+}
+
+component Entry inherits Rectangle {
+    in property <Row> data;
+    in property <bool> active;
+    callback clicked;
+    callback closed;
+    private property <bool> pointed: touch.has-hover || close.touched;
+
+    height: max(48px, column.preferred-height + 14px);
+    border-radius: 14px;
+    background: pointed ? Theme.fill : transparent;
+    touch := TouchArea {
+        enabled: root.active;
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+    Avatar {
+        x: 9px;
+        y: 8px;
+        size: 32px;
+        initials: root.data.card.initials;
+        tone: root.data.card.tone;
+        kind: root.data.card.kind;
+    }
+    column := VerticalLayout {
+        x: 51px;
+        y: 7px;
+        width: parent.width - 51px - 12px;
+        height: self.preferred-height;
+        HorizontalLayout {
+            spacing: 6px;
+            Line {
+                text: root.data.card.who;
+                weight: 600;
+                overflow: elide;
+                max-width: self.preferred-width;
+                horizontal-stretch: 2;
+            }
+            if root.data.card.place != "": Line {
+                text: root.data.card.place;
+                size: 12px;
+                height: 18px;
+                color: Theme.sea;
+                overflow: elide;
+                max-width: self.preferred-width;
+                horizontal-stretch: 1;
+            }
+            Rectangle { horizontal-stretch: 0.01; min-width: 2px; }
+            if root.data.unread: VerticalLayout {
+                alignment: center;
+                Rectangle { width: 7px; height: 7px; border-radius: 3.5px; background: Theme.coral; opacity: root.pointed ? 0 : 1; }
+            }
+            Line {
+                text: root.data.card.time;
+                size: 11.5px;
+                height: 18px;
+                color: Theme.soft;
+                opacity: root.pointed ? 0 : 1;
+                horizontal-alignment: right;
+            }
+        }
+        if root.data.card.text != "": Words {
+            text: root.data.card.text;
+            lines: 2;
+            rtl: root.data.card.rtl-text;
+            color: Theme.soft;
+        }
+    }
+    close := Rectangle {
+        out property <bool> touched: button.touched;
+        x: parent.width - self.width - 5px;
+        y: 5px;
+        width: 24px;
+        height: 24px;
+        visible: root.pointed;
+        button := SignButton {
+            size: 24px;
+            name: "close";
+            label: "Remove from the list";
+            active: root.active;
+            clicked => { root.closed(); }
+        }
+    }
+    accessible-role: list-item;
+    accessible-label: root.data.card.who + ". " + root.data.card.text;
+}
+
+// The last messages, newest first.
+export component List inherits Rectangle {
+    in property <[Row]> rows;
+    in property <string> unread;
+    in property <bool> paused;
+    in property <string> pause-note;
+    in property <bool> active;
+    callback clicked(int);
+    callback closed(int);
+    callback clear;
+    callback menu;
+    callback pause;
+
+    in property <length> most: 372px;
+    private property <length> tall: rows.length == 0 ? 74px : min(most, entries.preferred-height);
+
+    width: 392px;
+    height: 44px + tall + 8px;
+
+    HorizontalLayout {
+        x: 18px;
+        y: 10px;
+        width: parent.width - 18px - 12px;
+        height: 28px;
+        spacing: 7px;
+        Line { text: "Messages"; size: 14px; weight: 650; height: 28px; }
+        if root.unread != "": VerticalLayout {
+            alignment: center;
+            Badge { text: root.unread; }
+        }
+        if root.paused: Line { text: root.pause-note; size: 12px; color: Theme.amber; height: 28px; }
+        Rectangle { horizontal-stretch: 1; }
+        if root.rows.length > 0: VerticalLayout {
+            alignment: center;
+            padding-right: 5px;
+            Link { text: "Clear all"; active: root.active; clicked => { root.clear(); } }
+        }
+        VerticalLayout { alignment: center; SignButton { name: root.paused ? "play" : "pause"; label: root.paused ? "Resume" : "Pause"; on: root.paused; active: root.active; clicked => { root.pause(); } } }
+        VerticalLayout { alignment: center; SignButton { name: "gear"; label: "Menu"; active: root.active; clicked => { root.menu(); } } }
+    }
+    if root.rows.length == 0: VerticalLayout {
+        y: 44px;
+        width: parent.width;
+        height: root.tall;
+        alignment: center;
+        spacing: 2px;
+        Line { text: "Nothing new"; weight: 600; horizontal-alignment: center; }
+        Line { text: "New Teams messages show up here."; size: 12px; color: Theme.soft; horizontal-alignment: center; }
+    }
+    flick := Flickable {
+        x: 7px;
+        y: 44px;
+        width: parent.width - 14px;
+        height: root.tall;
+        content-width: self.width;
+        content-height: entries.preferred-height;
+        interactive: root.active && entries.preferred-height > root.tall;
+        entries := VerticalLayout {
+            width: flick.width;
+            for row[i] in root.rows: Entry {
+                data: row;
+                active: root.active;
+                clicked => { root.clicked(i); }
+                closed => { root.closed(i); }
+            }
+        }
+    }
+    if entries.preferred-height > root.tall: Rectangle {
+        x: parent.width - 5px;
+        width: 3px;
+        height: max(24px, root.tall * (root.tall / entries.preferred-height));
+        y: 44px + (root.tall - self.height) * clamp(-flick.content-y / (entries.preferred-height - root.tall), 0, 1);
+        border-radius: 1.5px;
+        background: Theme.fill2;
+    }
+}

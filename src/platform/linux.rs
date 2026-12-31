@@ -598,9 +598,6 @@ fn button(n: u8) -> Option<PointerEventButton> {
 pub fn dark() -> bool {
     bus::wishes().dark
 }
-pub fn accent() -> Option<(u8, u8, u8)> {
-    bus::wishes().accent
-}
 pub fn reduced_motion() -> bool {
     bus::wishes().calm
 }

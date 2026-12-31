@@ -77,6 +77,11 @@ impl Feed {
         changed
     }
 
+    /// Puts a made-up message in line for a card, without a place in the list.
+    pub fn sample(&mut self, m: Message) {
+        self.waiting.insert(0, Card::One { message: m, count: 1 });
+    }
+
     /// Adds a message to the list. False: it was there already.
     fn take(&mut self, m: Message) -> bool {
         let text = print(&m);

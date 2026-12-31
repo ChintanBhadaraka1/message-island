@@ -113,7 +113,7 @@ Take the first item that is not ticked.
 - [x] 1.4 Message model, Teams recognition, duplicates, queue and grouping as plain Rust with thorough tests
 
 ### Phase 2: reading messages
-- [ ] 2.1 Windows source with access flow and recovery
+- [x] 2.1 Windows source with access flow and recovery
 - [ ] 2.2 Linux source, tested in the cloud against a private session bus with `Notify` calls shaped like Edge, Chrome, Firefox and teams-for-linux
 - [ ] 2.3 macOS source with the Accessibility flow and saved-tree tests
 

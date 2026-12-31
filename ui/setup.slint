@@ -1,0 +1,139 @@
+import { Theme } from "theme.slint";
+import { Button, Line, Link, Rule, Sign, Words } from "parts.slint";
+
+export struct SetupData {
+    access: int, // 0 allowed, 1 denied, 2 not working, 3 not known yet
+    access-title: string,
+    access-text: string,
+    access-button: string, // empty when there is nothing to open
+    style-text: string,
+    where-text: string,
+    keys-text: string,
+}
+
+component Step inherits Rectangle {
+    in property <string> number;
+    in property <int> state; // 0 a number, 1 done, 2 needs something
+    in property <string> title;
+    in property <string> text;
+    height: column.preferred-height + 14px;
+    Rectangle {
+        x: 0;
+        y: 8px;
+        width: 26px;
+        height: 26px;
+        border-radius: 13px;
+        background: root.state == 1 ? Theme.sea : root.state == 2 ? Theme.amber : Theme.fill2;
+        if root.state == 0: Text { text: root.number; color: Theme.ink; font-size: 12.5px; font-weight: 700; }
+        if root.state != 0: Sign {
+            name: root.state == 1 ? "check" : "alert";
+            size: 16px;
+            color: root.state == 1 ? Theme.on-sea : Theme.dark ? #2b1d00 : #ffffff;
+        }
+    }
+    column := VerticalLayout {
+        x: 38px;
+        y: 7px;
+        width: parent.width - 38px;
+        height: self.preferred-height;
+        spacing: 1px;
+        Line { text: root.title; size: 13.5px; weight: 600; }
+        Words { text: root.text; size: 12.5px; lines: 4; color: Theme.soft; }
+        @children
+    }
+}
+
+// The first start: what has to be right before messages can arrive.
+export component Setup inherits Rectangle {
+    in property <SetupData> data;
+    in property <bool> active;
+    in property <bool> tried;
+    callback allow;
+    callback try-it;
+    callback done;
+    callback credit;
+
+    width: 432px;
+    height: column.preferred-height;
+    column := VerticalLayout {
+        width: parent.width;
+        padding: 22px;
+        padding-top: 18px;
+        padding-bottom: 16px;
+        Line { text: "Welcome to Message Island"; size: 18px; weight: 700; }
+        Line { text: "Your Teams messages show up here, at the edge of your screen."; size: 12.5px; color: Theme.soft; }
+        Rectangle { height: 8px; }
+        Step {
+            number: "1";
+            state: root.data.access == 0 ? 1 : root.data.access == 3 ? 0 : 2;
+            title: root.data.access-title;
+            text: root.data.access-text;
+            if root.data.access-button != "" && root.data.access != 0: HorizontalLayout {
+                padding-top: 7px;
+                alignment: start;
+                Button { text: root.data.access-button; active: root.active; clicked => { root.allow(); } }
+            }
+        }
+        Step {
+            number: "2";
+            title: "Let Teams use the system’s notifications";
+            text: root.data.style-text;
+        }
+        Step {
+            number: "3";
+            title: "Find it again";
+            text: root.data.where-text + " " + root.data.keys-text;
+        }
+        Rectangle { height: 10px; }
+        HorizontalLayout {
+            spacing: 8px;
+            Button { text: root.tried ? "Try it again" : "Try it"; main: !root.tried; active: root.active; clicked => { root.try-it(); } }
+            Button { text: "Done"; main: root.tried; active: root.active; clicked => { root.done(); } }
+            Rectangle { horizontal-stretch: 1; }
+        }
+        Rectangle { height: 12px; }
+        Rule { }
+        Rectangle { height: 8px; }
+        HorizontalLayout {
+            Text { text: "Unofficial. Not made or endorsed by Microsoft."; font-size: 11px; color: Theme.soft; vertical-alignment: center; }
+            Rectangle { horizontal-stretch: 1; }
+            Link { text: "Made with Slint"; active: root.active; clicked => { root.credit(); } }
+        }
+    }
+}
+
+// Shown when the system doesn't let the app read notifications (any more).
+export component Permission inherits Rectangle {
+    in property <SetupData> data;
+    in property <bool> active;
+    callback allow;
+    callback later;
+
+    width: 392px;
+    height: max(76px, column.preferred-height + 30px);
+    Rectangle {
+        x: 16px;
+        y: 17px;
+        width: 36px;
+        height: 36px;
+        border-radius: 18px;
+        background: Theme.amber;
+        Sign { name: "alert"; size: 21px; color: Theme.dark ? #2b1d00 : #ffffff; }
+    }
+    column := VerticalLayout {
+        x: 66px;
+        y: 14px;
+        width: parent.width - 66px - 18px;
+        height: self.preferred-height;
+        spacing: 2px;
+        Line { text: root.data.access-title; size: 14px; weight: 650; }
+        Words { text: root.data.access-text; size: 12.5px; lines: 5; color: Theme.soft; }
+        HorizontalLayout {
+            padding-top: 9px;
+            spacing: 8px;
+            alignment: start;
+            if root.data.access-button != "": Button { text: root.data.access-button; main: true; active: root.active; clicked => { root.allow(); } }
+            Button { text: "Later"; active: root.active; clicked => { root.later(); } }
+        }
+    }
+}

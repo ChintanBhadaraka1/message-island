@@ -1,6 +1,32 @@
-import { Theme } from "theme.slint";
-import { Line } from "parts.slint";
-export { Theme }
+import { Paint, Theme } from "theme.slint";
+import { Pill, PillData } from "pill.slint";
+import { Card, CardData } from "card.slint";
+import { List, Row } from "list.slint";
+import { Permission, Setup, SetupData } from "setup.slint";
+import { Menu, MenuRow } from "menu.slint";
+export { Paint, Theme, PillData, CardData, Row, SetupData, MenuRow }
+
+export enum View {
+    nothing,
+    pill,
+    card,
+    list,
+    setup,
+    permission,
+    menu,
+}
+
+// Shows one view: the new one fades in just after the old one has gone.
+component Layer inherits Rectangle {
+    in property <bool> on;
+    visible: self.opacity > 0;
+    opacity: on ? 1 : 0;
+    animate opacity {
+        duration: Theme.calm ? 0ms : root.on ? 200ms : 100ms;
+        delay: Theme.calm ? 0ms : root.on ? 70ms : 0ms;
+    }
+    @children
+}
 
 // The window is the island plus room for its shadow. Rust sets its size and place.
 export component Island inherits Window {
@@ -10,12 +36,60 @@ export component Island inherits Window {
     default-font-family: Theme.font;
     default-font-size: 13px;
 
+    in property <View> view: nothing;
     in property <bool> at-bottom; // attached to the bottom of the screen, so it grows upwards
     in property <length> room: 22px;
-    pure callback paint-glass(float, float, float, float, float, float, float, bool) -> image;
+    in property <length> most: 372px; // height of the messages in the list
 
-    out property <length> want-w: 96px;
-    out property <length> want-h: 30px;
+    in property <PillData> pill;
+    in property <CardData> card;
+    in property <[Row]> rows;
+    in property <string> unread;
+    in property <bool> paused;
+    in property <string> pause-note;
+    in property <SetupData> setup;
+    in property <bool> tried;
+    in property <[MenuRow]> menu-rows;
+
+    // One-off movements: Rust sets `moving` off, puts the value back to 0, turns `moving` on and sets the end value.
+    in property <bool> moving;
+    in-out property <float> arrive: 1;
+    in-out property <float> hello: 1;
+    animate arrive { duration: moving ? 320ms : 0ms; easing: ease-out; }
+    animate hello { duration: moving ? 800ms : 0ms; easing: linear; }
+
+    callback hovered(bool);
+    callback resized;
+    callback pill-clicked;
+    callback card-clicked;
+    callback card-closed;
+    callback row-clicked(int);
+    callback row-closed(int);
+    callback clear;
+    callback pause;
+    callback gear;
+    callback menu;
+    callback chosen(int);
+    callback allow;
+    callback later;
+    callback try-it;
+    callback done;
+    callback credit;
+
+    // The size that the island is going to, and the one it has now
+    out property <length> want-w: view == View.nothing ? 64px : view == View.pill ? pill-view.width : view == View.card ? card-view.width : view == View.list ? list-view.width : view == View.setup ? setup-view.width : view == View.permission ? permission-view.width : menu-view.width;
+    out property <length> want-h: view == View.nothing ? 14px : view == View.pill ? pill-view.height : view == View.card ? card-view.height : view == View.list ? list-view.height : view == View.setup ? setup-view.height : view == View.permission ? permission-view.height : menu-view.height;
+    private property <length> w: want-w;
+    private property <length> h: want-h;
+    private property <length> r: view == View.nothing ? 7px : view == View.pill ? 14px : view == View.menu ? 18px : 24px;
+    private property <float> there: view == View.nothing ? 0 : 1;
+    animate w, h { duration: Theme.calm ? 0ms : 380ms; easing: cubic-bezier(0.25, 1.18, 0.4, 1); }
+    animate r { duration: Theme.calm ? 0ms : 260ms; easing: ease; }
+    animate there { duration: Theme.calm ? 0ms : 170ms; easing: ease; }
+    changed want-w => { root.resized(); }
+    changed want-h => { root.resized(); }
+
+    private property <length> hop: hello < 1 && !Theme.calm ? abs(sin(hello * 540deg)) * (1 - hello) * 9px : 0px;
     private property <float> pixels: 1px / 1phx; // real pixels per logical pixel
 
     Image {
@@ -23,14 +97,101 @@ export component Island inherits Window {
         y: 0;
         width: root.width;
         height: root.height;
-        source: root.paint-glass(root.width / 1px * root.pixels, root.height / 1px * root.pixels, body.x / 1px * root.pixels, body.y / 1px * root.pixels, body.width / 1px * root.pixels, body.height / 1px * root.pixels, body.border-radius / 1px * root.pixels, Theme.dark);
+        opacity: root.there;
+        source: Paint.glass(root.width / 1px * root.pixels, root.height / 1px * root.pixels, body.x / 1px * root.pixels, body.y / 1px * root.pixels, body.width / 1px * root.pixels, body.height / 1px * root.pixels, body.border-radius / 1px * root.pixels, Theme.dark);
     }
+
     body := Rectangle {
         x: (root.width - self.width) / 2;
-        y: root.at-bottom ? root.height - root.room - self.height : root.room;
-        width: root.want-w;
-        height: root.want-h;
-        border-radius: self.height / 2;
+        y: root.at-bottom ? root.height - root.room - self.height - root.hop : root.room + root.hop;
+        width: root.w;
+        height: root.h;
+        border-radius: min(root.r, self.height / 2);
         clip: true;
+
+        hover := TouchArea {
+            changed has-hover => { root.hovered(self.has-hover); }
+            clicked => { if (root.view == View.pill) { root.pill-clicked(); } }
+            pointer-event(e) => {
+                if (e.kind == PointerEventKind.up && e.button == PointerEventButton.right) {
+                    root.menu();
+                }
+            }
+
+            Layer {
+                on: root.view == View.pill;
+                pill-view := Pill {
+                    x: (parent.width - self.width) / 2;
+                    y: root.at-bottom ? parent.height - self.height : 0;
+                    data: root.pill;
+                }
+            }
+            Layer {
+                on: root.view == View.card;
+                card-view := Card {
+                    x: (parent.width - self.width) / 2;
+                    y: root.at-bottom ? parent.height - self.height : 0;
+                    active: root.view == View.card;
+                    data: root.card;
+                    arrive: root.arrive;
+                    pointed: hover.has-hover;
+                    clicked => { root.card-clicked(); }
+                    closed => { root.card-closed(); }
+                }
+            }
+            Layer {
+                on: root.view == View.list;
+                list-view := List {
+                    x: (parent.width - self.width) / 2;
+                    y: root.at-bottom ? parent.height - self.height : 0;
+                    active: root.view == View.list;
+                    most: root.most;
+                    rows: root.rows;
+                    unread: root.unread;
+                    paused: root.paused;
+                    pause-note: root.pause-note;
+                    clicked(i) => { root.row-clicked(i); }
+                    closed(i) => { root.row-closed(i); }
+                    clear => { root.clear(); }
+                    pause => { root.pause(); }
+                    menu => { root.gear(); }
+                }
+            }
+            Layer {
+                on: root.view == View.setup;
+                setup-view := Setup {
+                    x: (parent.width - self.width) / 2;
+                    y: root.at-bottom ? parent.height - self.height : 0;
+                    active: root.view == View.setup;
+                    data: root.setup;
+                    tried: root.tried;
+                    allow => { root.allow(); }
+                    try-it => { root.try-it(); }
+                    done => { root.done(); }
+                    credit => { root.credit(); }
+                }
+            }
+            Layer {
+                on: root.view == View.permission;
+                permission-view := Permission {
+                    x: (parent.width - self.width) / 2;
+                    y: root.at-bottom ? parent.height - self.height : 0;
+                    active: root.view == View.permission;
+                    data: root.setup;
+                    allow => { root.allow(); }
+                    later => { root.later(); }
+                }
+            }
+            Layer {
+                on: root.view == View.menu;
+                menu-view := Menu {
+                    x: (parent.width - self.width) / 2;
+                    y: root.at-bottom ? parent.height - self.height : 0;
+                    active: root.view == View.menu;
+                    rows: root.menu-rows;
+                    chosen(id) => { root.chosen(id); }
+                }
+            }
+        }
     }
 }

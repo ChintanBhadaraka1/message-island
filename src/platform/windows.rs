@@ -622,12 +622,6 @@ pub fn dark() -> bool {
     read_number(theme, "AppsUseLightTheme") == Some(0)
 }
 
-/// The colour that the person chose for Windows.
-pub fn accent() -> Option<(u8, u8, u8)> {
-    let [r, g, b, _] = read_number(r"Software\Microsoft\Windows\DWM", "AccentColor")?.to_le_bytes();
-    Some((r, g, b))
-}
-
 /// "Animation effects" is turned off in Windows.
 pub fn reduced_motion() -> bool {
     let mut on = 1i32;

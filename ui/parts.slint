@@ -1,4 +1,4 @@
-import { Theme } from "theme.slint";
+import { Paint, Theme } from "theme.slint";
 
 // A line of text with a fixed height, so rows line up on every system.
 export component Line inherits Text {
@@ -9,4 +9,169 @@ export component Line inherits Text {
     color: Theme.ink;
     vertical-alignment: center;
     height: round(size / 1px * 1.4) * 1px;
+}
+
+// Text over at most `lines` lines.
+export component Words inherits Text {
+    in property <length> size: 13px;
+    in property <int> lines: 2;
+    in property <bool> rtl;
+    font-size: size;
+    color: Theme.ink;
+    wrap: word-wrap;
+    overflow: elide;
+    horizontal-alignment: rtl ? right : left;
+    height: min(self.preferred-height, ceil(size / 1px * 1.36 * lines) * 1px);
+}
+
+export component Sign inherits Image {
+    in property <string> name;
+    in property <color> color: Theme.ink;
+    in property <length> size: 16px;
+    width: size;
+    height: size;
+    source: Paint.sign(name, color, size / 1px);
+}
+
+// A person, by initials, or a sign for calls and hidden names.
+export component Avatar inherits Rectangle {
+    in property <string> initials;
+    in property <int> tone;
+    in property <length> size: 36px;
+    in property <int> kind; // 0 message, 1 call, 2 missed call, 3 meeting
+    width: size;
+    height: size;
+    private property <[color]> tones: [#1c8f86, #b4552d, #3d72b8, #8a6a1f, #b0476a, #4c8a3f, #2f86a6, #5d6d78];
+    Rectangle {
+        border-radius: self.width / 2;
+        background: root.tones[mod(root.tone, root.tones.length)];
+        if root.initials != "": Text {
+            text: root.initials;
+            color: #ffffff;
+            font-size: root.size * 0.38;
+            font-weight: 600;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
+        if root.initials == "": Sign {
+            name: "bubble";
+            color: #ffffff;
+            size: root.size * 0.56;
+        }
+    }
+    if root.kind != 0: Rectangle {
+        x: root.size - self.width * 0.74;
+        y: root.size - self.height * 0.74;
+        width: max(15px, root.size * 0.47);
+        height: self.width;
+        border-radius: self.width / 2;
+        background: root.kind == 2 ? Theme.coral : Theme.sea;
+        Sign {
+            name: root.kind == 1 ? "phone" : root.kind == 2 ? "missed" : "meeting";
+            color: root.kind == 2 ? Theme.on-coral : Theme.on-sea;
+            size: parent.width * 0.68;
+        }
+    }
+}
+
+// A small count or word on a round ground.
+export component Badge inherits Rectangle {
+    in property <string> text;
+    in property <bool> loud: true;
+    width: max(self.height, label.preferred-width + 10px);
+    height: 17px;
+    border-radius: self.height / 2;
+    background: loud ? Theme.coral : Theme.fill2;
+    label := Text {
+        text: root.text;
+        font-size: 11px;
+        font-weight: 700;
+        color: root.loud ? Theme.on-coral : Theme.ink;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+}
+
+export component Button inherits Rectangle {
+    in property <string> text;
+    in property <bool> main;
+    in property <bool> active: true;
+    callback clicked;
+    height: 32px;
+    min-width: label.preferred-width + 28px;
+    touch := TouchArea {
+        enabled: root.active;
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+    Rectangle {
+        width: parent.width * (touch.pressed ? 0.97 : 1);
+        height: parent.height * (touch.pressed ? 0.97 : 1);
+        border-radius: self.height / 2;
+        background: root.main ? (touch.has-hover ? Theme.sea.mix(Theme.ink, 0.88) : Theme.sea) : touch.has-hover ? Theme.fill2 : Theme.fill;
+        animate background { duration: 120ms; }
+        label := Text {
+            text: root.text;
+            font-size: 12.5px;
+            font-weight: 600;
+            color: root.main ? Theme.on-sea : Theme.ink;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
+    }
+    accessible-role: button;
+    accessible-label: root.text;
+}
+
+// A round button with a sign.
+export component SignButton inherits Rectangle {
+    in property <string> name;
+    in property <string> label;
+    in property <bool> active: true;
+    in property <bool> on;
+    in property <length> size: 26px;
+    out property <bool> touched: touch.has-hover;
+    callback clicked;
+    width: size;
+    height: size;
+    border-radius: size / 2;
+    background: touch.has-hover ? Theme.fill2 : on ? Theme.fill : transparent;
+    animate background { duration: 120ms; }
+    touch := TouchArea {
+        enabled: root.active;
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+    Sign { name: root.name; color: root.on ? Theme.amber : touch.has-hover ? Theme.ink : Theme.soft; size: root.size * 0.58; }
+    accessible-role: button;
+    accessible-label: root.label;
+}
+
+export component Link inherits Rectangle {
+    in property <string> text;
+    in property <bool> active: true;
+    callback clicked;
+    width: label.preferred-width;
+    height: 16px;
+    touch := TouchArea {
+        enabled: root.active;
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+    label := Text {
+        x: 0;
+        text: root.text;
+        font-size: 11px;
+        color: touch.has-hover ? Theme.ink : Theme.soft;
+        vertical-alignment: center;
+        height: 100%;
+    }
+    Rectangle { y: 14px; height: 1px; background: label.color.with-alpha(0.5); }
+    accessible-role: button;
+    accessible-label: root.text;
+}
+
+export component Rule inherits Rectangle {
+    height: 1px;
+    background: Theme.line;
 }

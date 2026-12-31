@@ -13,7 +13,6 @@ mod system;
 #[path = "windows.rs"]
 mod system;
 
-#[cfg(target_os = "linux")]
 pub use system::Source;
 use teams::Message;
 
@@ -36,11 +35,13 @@ pub struct Raw {
 /// What a source tells, from its own thread.
 #[derive(Clone, Debug, PartialEq)]
 pub enum News {
-    /// Messages from before the start
+    /// Messages from before the start. Linux and macOS keep no list that could be read.
+    #[cfg_attr(not(windows), allow(dead_code))]
     Found(Vec<Message>),
     /// New ones, oldest first
     Arrived(Vec<Message>),
     /// Ids of notifications that the system no longer has
+    #[cfg_attr(not(windows), allow(dead_code))]
     Gone(Vec<String>),
     Access(Access),
 }
@@ -50,6 +51,7 @@ pub enum News {
 pub enum Access {
     Allowed,
     /// The person has to allow it in the system's settings.
+    #[cfg_attr(not(windows), allow(dead_code))]
     Denied,
     /// It can't work right now. The source keeps trying.
     Broken,

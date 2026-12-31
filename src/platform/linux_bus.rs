@@ -11,10 +11,9 @@ use zbus::zvariant::OwnedValue;
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Wishes {
     pub dark: bool,
-    pub accent: Option<(u8, u8, u8)>,
     pub calm: bool,
 }
-static WISHES: Mutex<Wishes> = Mutex::new(Wishes { dark: true, accent: None, calm: false });
+static WISHES: Mutex<Wishes> = Mutex::new(Wishes { dark: true, calm: false });
 
 pub fn wishes() -> Wishes {
     *WISHES.lock().unwrap_or_else(PoisonError::into_inner)
@@ -30,14 +29,9 @@ fn portal(bus: &Connection) -> zbus::Result<Proxy<'static>> {
 
 fn read_wishes(portal: &Proxy) -> Wishes {
     let read = |space: &str, key: &str| portal.call::<_, _, OwnedValue>("ReadOne", &(space, key)).ok();
-    let accent = read(LOOK, "accent-color").and_then(|v| <(f64, f64, f64)>::try_from(v).ok());
-    let part = |v: f64| (v * 255.0).round() as u8;
     Wishes {
         // 1 is dark, 2 is light, and 0 is no wish: then the island keeps its own look, which is dark.
         dark: read(LOOK, "color-scheme").and_then(|v| u32::try_from(v).ok()) != Some(2),
-        accent: accent
-            .filter(|c| [c.0, c.1, c.2].iter().all(|v| (0.0..=1.0).contains(v)))
-            .map(|c| (part(c.0), part(c.1), part(c.2))),
         calm: read(GNOME, "enable-animations").and_then(|v| bool::try_from(v).ok()) == Some(false),
     }
 }

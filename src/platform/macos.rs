@@ -589,11 +589,6 @@ pub fn dark() -> bool {
     let style = NSUserDefaults::standardUserDefaults().stringForKey(&NSString::from_str("AppleInterfaceStyle"));
     style.is_some_and(|s| s.to_string() == "Dark")
 }
-pub fn accent() -> Option<(u8, u8, u8)> {
-    let c = NSColor::controlAccentColor().colorUsingColorSpace(&NSColorSpace::sRGBColorSpace())?;
-    let part = |v: f64| (v * 255.0).round().clamp(0.0, 255.0) as u8;
-    Some((part(c.redComponent()), part(c.greenComponent()), part(c.blueComponent())))
-}
 pub fn reduced_motion() -> bool {
     NSWorkspace::sharedWorkspace().accessibilityDisplayShouldReduceMotion()
 }
