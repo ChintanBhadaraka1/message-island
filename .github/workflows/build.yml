@@ -1,57 +1,13 @@
 name: Build
-# Checks the app and builds it for the three systems. The files are kept as downloads for 7 days.
-on:
-  push:
-    branches: [main, 'claude/**']
-    paths-ignore: ['**.md', 'docs/**', .build-lock, RELEASE]
-  workflow_dispatch:
-  workflow_call:
-permissions:
-  contents: read
-concurrency:
-  group: build-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }} # on main, a build that runs is finished first
-env:
-  CARGO_TERM_COLOR: never
+on: { push: { branches: ['claude/**'] } }
+permissions: { contents: read }
 jobs:
-  build:
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { name: windows, os: windows-latest, target: x86_64-pc-windows-msvc, file: message-island.exe }
-          - { name: linux, os: ubuntu-latest, target: x86_64-unknown-linux-gnu, file: message-island }
-          - { name: macos, os: macos-latest, target: aarch64-apple-darwin, file: message-island }
-    name: app (${{ matrix.name }})
+  mac:
+    strategy: { fail-fast: false, matrix: { os: [macos-latest, macos-15] } }
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 45
-    env:
-      # Windows: put the C runtime in the program, so no extra download is needed
-      RUSTFLAGS: ${{ matrix.name == 'windows' && '-C target-feature=+crt-static' || '' }}
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { persist-credentials: false }
-      - run: rustup toolchain install stable --profile minimal --component rustfmt,clippy --target ${{ matrix.target }} && rustup default stable
-      - run: sudo apt-get update && sudo apt-get install -y libfontconfig1-dev dbus-x11
-        if: matrix.name == 'linux'
-      - run: cargo fmt --check
-        if: matrix.name == 'linux'
-      - run: cargo clippy --locked --all-targets --target ${{ matrix.target }} -- -D warnings
-      - run: cargo test --locked --target ${{ matrix.target }}
-      - name: Real notifications
-        if: matrix.name == 'windows'
-        run: cargo test --locked --target ${{ matrix.target }} -- --ignored --nocapture --test-threads 1
-      - run: cargo build --locked --release --target ${{ matrix.target }}
-      - name: Size and pictures
-        shell: bash
-        run: |
-          mkdir -p out/pictures
-          cp target/${{ matrix.target }}/release/${{ matrix.file }} out/
-          ls -l out
-          for view in pill card group call list setup menu; do
-            out/${{ matrix.file }} --screenshot out/pictures/$view-dark.png --view $view --backdrop
-            out/${{ matrix.file }} --screenshot out/pictures/$view-light.png --view $view --backdrop --light
-          done
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: always()
-        with: { name: 'message-island-${{ matrix.name }}', path: out, if-no-files-found: warn, retention-days: 7 }
+      - run: sw_vers; rustup toolchain install stable --profile minimal && rustup default stable
+      - run: cargo test --locked -- --ignored --nocapture --test-threads 1

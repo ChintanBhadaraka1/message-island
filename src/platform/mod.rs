@@ -38,7 +38,8 @@ pub enum Signal {
     OpenList,
     /// Ctrl+Alt+Shift+M
     PauseOrResume,
-    /// A full-screen app opened, closed, or came to the front.
+    /// A full-screen app opened, closed, or came to the front. macOS takes care of that itself.
+    #[cfg_attr(target_os = "macos", allow(dead_code))]
     Screen,
     /// The PC is awake again.
     Woke,
