@@ -85,7 +85,7 @@ fn follow(tell: impl Fn(News), read: impl Fn(&Raw) -> Option<Message>) {
             std::thread::sleep(Duration::from_secs(2));
             continue;
         }
-        let Some(center) = Center::open() else {
+        let Some(center) = objc2::rc::autoreleasepool(|_| Center::open()) else {
             // It can take a moment after the login until Notification Center runs.
             missing += 1;
             if missing > 5 {
@@ -98,7 +98,8 @@ fn follow(tell: impl Fn(News), read: impl Fn(&Raw) -> Option<Message>) {
         say(Access::Allowed);
         let mut first = true; // what is on the screen now belongs to the time before the start
         while center.lives() {
-            let new: Vec<Message> = memory.new_ones(banners::find(&center.tree())).iter().filter_map(&read).collect();
+            let tree = objc2::rc::autoreleasepool(|_| center.tree());
+            let new: Vec<Message> = memory.new_ones(banners::find(&tree)).iter().filter_map(&read).collect();
             // Several at once are old ones: somebody has opened Notification Center.
             if first || new.len() > 2 {
                 if !new.is_empty() {
@@ -120,28 +121,38 @@ fn follow(tell: impl Fn(News), read: impl Fn(&Raw) -> Option<Message>) {
 #[derive(Default)]
 struct Memory {
     number: u64,
-    /// Those with an id of their own, for good: they come up again when Notification Center is opened.
-    seen: VecDeque<String>,
+    /// Those with an id of their own, with their text and our number. They come up again when Notification Center is opened.
+    seen: VecDeque<(String, String, String)>,
     /// Those without one, as long as they stay
     on: HashSet<String>,
 }
 
 impl Memory {
+    /// The banners that are new or have another text than before. A changed one keeps its number.
     fn new_ones(&mut self, banners: Vec<Banner>) -> Vec<Raw> {
         let before = std::mem::take(&mut self.on);
         let mut new = Vec::new();
-        for Banner { key, lasting, raw } in banners {
-            let known = if lasting { self.seen.contains(&key) } else { before.contains(&key) };
-            if !known {
-                self.number += 1;
-                new.push(Raw { id: self.number.to_string(), time: now(), ..raw });
-            }
-            if !lasting {
-                self.on.insert(key);
-            } else if !known {
-                self.seen.push_front(key);
-                self.seen.truncate(1000);
-            }
+        for Banner { key, text, lasting, raw } in banners {
+            let old = self.seen.iter_mut().find(|s| lasting && s.0 == key);
+            let id = match old {
+                Some(s) if s.1 == text => continue,
+                Some(s) => {
+                    s.1 = text; // the texts can come a moment after the banner itself
+                    s.2.clone()
+                }
+                None => {
+                    self.number += 1;
+                    let id = self.number.to_string();
+                    if lasting {
+                        self.seen.push_front((key, text, id.clone()));
+                        self.seen.truncate(1000);
+                    } else if !self.on.insert(key.clone()) || before.contains(&key) {
+                        continue;
+                    }
+                    id
+                }
+            };
+            new.push(Raw { id, time: now(), ..raw });
         }
         new
     }
@@ -300,13 +311,22 @@ mod tests {
 
     #[test]
     fn banners_come_once() {
-        let banner = |key: &str, lasting| Banner { key: key.into(), lasting, raw: Raw::default() };
+        let banner = |key: &str, text: &str, lasting| Banner {
+            key: key.into(),
+            text: text.into(),
+            lasting,
+            raw: Raw::default(),
+        };
+        let both = || vec![banner("a", "Hi", true), banner("b", "b", false)];
         let mut m = Memory::default();
-        assert_eq!(m.new_ones(vec![banner("a", true), banner("b", false)]).len(), 2);
-        assert_eq!(m.new_ones(vec![banner("a", true), banner("b", false)]).len(), 0);
+        assert_eq!(m.new_ones(both()).len(), 2);
+        assert_eq!(m.new_ones(both()).len(), 0);
         assert_eq!(m.new_ones(vec![]).len(), 0);
         // One with an id is the same for good; one without can only be known while it stays.
-        assert_eq!(m.new_ones(vec![banner("a", true), banner("b", false)]).len(), 1);
+        assert_eq!(m.new_ones(both()).len(), 1);
+        // Another text comes under the same number
+        let changed = m.new_ones(vec![banner("a", "Hi there", true)]);
+        assert_eq!((changed.len(), changed[0].id.as_str()), (1, "1"));
     }
 
     #[test]

@@ -22,6 +22,7 @@ pub struct Node {
 pub struct Banner {
     /// Tells it from the others
     pub key: String,
+    pub text: String,
     /// macOS gave it an id of its own, which it keeps for good.
     pub lasting: bool,
     pub raw: Raw,
@@ -65,15 +66,13 @@ fn read(node: &Node) -> Option<Banner> {
         let rest = parts.collect::<Vec<_>>().join(", ");
         raw.lines = vec![rest];
     } else {
-        raw.name = match node.description.find(&title) {
-            Some(at) if at > 0 => node.description[..at].trim_end_matches([',', ' ']).into(),
-            _ => String::new(),
-        };
+        raw.name = node.description.split(", ").next().unwrap_or_default().trim().into();
         raw.title = title;
         raw.lines = [subtitle, body].into_iter().filter(|t| !t.is_empty()).collect();
     }
-    let key = format!("{}\n{}\n{}", node.id, raw.title, raw.lines.join("\n"));
-    Some(Banner { key, lasting: !node.id.is_empty(), raw })
+    let text = format!("{}\n{}", raw.title, raw.lines.join("\n"));
+    let lasting = !node.id.is_empty();
+    Some(Banner { key: if lasting { node.id.clone() } else { text.clone() }, text, lasting, raw })
 }
 
 /// The text of the part with this name.
@@ -187,6 +186,22 @@ mod tests {
         let found = find(&window(vec![banner]));
         let m = teams::read(&found[0].raw).unwrap();
         assert_eq!((m.who.as_str(), m.text.as_str()), ("Asha Rao", "Lunch at one, or later?"));
+    }
+
+    #[test]
+    fn the_app_is_found_when_the_title_says_the_same() {
+        let banner = |description: &str, parts| Node {
+            description: description.into(),
+            ..node("AXNotificationCenterBanner", "1", parts)
+        };
+        let same = banner(
+            "Microsoft Teams, Microsoft Teams, You are in",
+            vec![words("title", "Microsoft Teams"), words("body", "You are in")],
+        );
+        let none = banner("Microsoft Teams, You are in", vec![words("body", "You are in")]);
+        for b in [same, none] {
+            assert!(teams::read(&find(&window(vec![b]))[0].raw).is_some());
+        }
     }
 
     #[test]

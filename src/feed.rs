@@ -70,6 +70,18 @@ impl Feed {
     pub fn arrived(&mut self, messages: Vec<Message>, quiet: bool) -> bool {
         let mut changed = false;
         for m in messages {
+            // A notification that the app has changed also changes in its card.
+            let on = self.showing.is_some();
+            for (i, card) in self.showing.iter_mut().chain(&mut self.waiting).enumerate() {
+                if let Card::One { message, .. } = card
+                    && message.id == m.id
+                    && *message != m
+                {
+                    *message = m.clone();
+                    changed |= i == 0 && on;
+                    break;
+                }
+            }
             if self.take(m.clone()) && !quiet {
                 changed |= self.queue(m);
             }
@@ -270,6 +282,8 @@ mod tests {
         let mut f = Feed::default();
         f.arrived(vec![message(1, "Asha", "Hi")], false);
         f.next_card();
+        assert!(f.arrived(vec![message(1, "Asha", "Hi there")], false), "the card changes as well");
+        assert!(matches!(f.card(), Some(Card::One { message, count: 1 }) if message.text == "Hi there"));
         assert!(!f.arrived(vec![message(1, "Asha", "Hi there")], false));
         assert_eq!((f.unread(), f.next_card()), (1, None));
         assert_eq!(f.entries().next().unwrap().message.text, "Hi there");

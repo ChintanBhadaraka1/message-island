@@ -2,8 +2,8 @@
 //! desktop's own notifications work as before. The bus wakes this thread up, so it costs nothing while nothing happens.
 
 use super::{Access, News, Raw, now, teams};
-use std::collections::HashMap;
-use std::time::Duration;
+use std::collections::{HashMap, VecDeque};
+use std::time::{Duration, Instant};
 use zbus::MatchRule;
 use zbus::blocking::{Connection, MessageIterator, connection::Builder, fdo::MonitoringProxy};
 use zbus::message::{Message as Call, Type};
@@ -30,6 +30,7 @@ impl Source {
 fn follow(address: Option<String>, tell: impl Fn(News)) {
     let mut wait = 2;
     let mut number = 0u64;
+    let mut last: VecDeque<(String, Instant)> = VecDeque::new();
     let mut state = None;
     let mut say = |new: Access| {
         if state.replace(new) != Some(new) {
@@ -42,7 +43,17 @@ fn follow(address: Option<String>, tell: impl Fn(News)) {
             wait = 2;
             for call in calls {
                 let Ok(call) = call else { break };
-                let Some(mut raw) = read(&call) else { continue };
+                let Some((mut raw, replaces)) = read(&call) else { continue };
+                // An app that replaces its notification by the same one has nothing new to say. One with another text is
+                // shown: Teams on the web can use one notification for all messages of a chat.
+                let text = format!("{}\n{}\n{}", raw.app, raw.title, raw.lines.join("\n"));
+                let again =
+                    replaces && last.iter().any(|(t, at)| *t == text && at.elapsed() < Duration::from_secs(600));
+                last.push_front((text, Instant::now()));
+                last.truncate(50);
+                if again {
+                    continue;
+                }
                 number += 1;
                 (raw.id, raw.time) = (number.to_string(), now());
                 if let Some(m) = teams::read(&raw) {
@@ -65,9 +76,11 @@ fn listen(address: Option<&str>) -> zbus::Result<MessageIterator> {
     let rule = |interface: &'static str, member: &'static str| -> zbus::Result<MatchRule<'static>> {
         Ok(MatchRule::builder().msg_type(Type::MethodCall).interface(interface)?.member(member)?.build())
     };
+    // Apps in a sandbox use the portal. Only its second call, to the desktop, says which app it was.
     let rules = [
         rule("org.freedesktop.Notifications", "Notify")?,
         rule("org.freedesktop.portal.Notification", "AddNotification")?,
+        rule("org.freedesktop.impl.portal.Notification", "AddNotification")?,
     ];
     let calls = MessageIterator::from(&bus); // before the change, so nothing is missed
     MonitoringProxy::new(&bus)?.become_monitor(&rules, 0)?;
@@ -76,44 +89,40 @@ fn listen(address: Option<&str>) -> zbus::Result<MessageIterator> {
 
 type Details<'a> = HashMap<String, Value<'a>>;
 
-fn read(call: &Call) -> Option<Raw> {
+/// The notification in a call, and whether it replaces another one.
+fn read(call: &Call) -> Option<(Raw, bool)> {
     let header = call.header();
     let body = call.body();
-    match header.member()?.as_str() {
-        "Notify" => {
-            let (app, title, text, hints) = match body
-                .deserialize::<(String, u32, String, String, String, Vec<String>, Details, i32)>()
-            {
-                Ok(n) => (n.0, n.3, n.4, n.6),
-                // Some programs send the number that is replaced with a sign
-                Err(_) => {
-                    let n =
-                        body.deserialize::<(String, i32, String, String, String, Vec<String>, Details, i32)>().ok()?;
-                    (n.0, n.3, n.4, n.6)
-                }
-            };
-            let hint = |key: &str| words(hints.get(key));
-            let id = hint("desktop-entry");
-            Some(Raw {
-                app: if id.is_empty() { app.clone() } else { id },
-                name: app,
-                origin: hint("x-kde-origin-name"),
-                title: plain(&title),
-                lines: lines(&text),
-                ..Default::default()
-            })
-        }
-        "AddNotification" => {
-            let (_, details) = body.deserialize::<(String, Details)>().ok()?;
-            Some(Raw {
-                app: "portal".into(),
-                title: words(details.get("title")),
-                lines: lines(&words(details.get("body"))),
-                ..Default::default()
-            })
-        }
-        _ => None,
+    if header.member()?.as_str() == "Notify" {
+        type Notify<'a, N> = (String, N, String, String, String, Vec<String>, Details<'a>, i32);
+        let (app, replaces, title, text, hints) = match body.deserialize::<Notify<u32>>() {
+            Ok(n) => (n.0, n.1 != 0, n.3, n.4, n.6),
+            // Some programs send the number that is replaced with a sign
+            Err(_) => {
+                let n = body.deserialize::<Notify<i32>>().ok()?;
+                (n.0, n.1 != 0, n.3, n.4, n.6)
+            }
+        };
+        let hint = |key: &str| words(hints.get(key));
+        let id = hint("desktop-entry");
+        let raw = Raw {
+            app: if id.is_empty() { app.clone() } else { id },
+            name: app,
+            origin: hint("x-kde-origin-name"),
+            title: plain(&title),
+            lines: lines(&text),
+            ..Default::default()
+        };
+        return Some((raw, replaces));
     }
+    let (app, details) = if header.interface()?.as_str().contains(".impl.") {
+        let (app, _, details) = body.deserialize::<(String, String, Details)>().ok()?;
+        (app, details)
+    } else {
+        ("portal".into(), body.deserialize::<(String, Details)>().ok()?.1)
+    };
+    let (title, lines) = (words(details.get("title")), lines(&words(details.get("body"))));
+    Some((Raw { app, title, lines, ..Default::default() }, false))
 }
 
 fn words(value: Option<&Value>) -> String {
@@ -163,7 +172,6 @@ mod tests {
     use std::io::{BufRead, BufReader};
     use std::process::{Child, Command, Stdio};
     use std::sync::mpsc;
-    use std::time::Instant;
 
     /// A session bus of our own, so the real desktop isn't touched.
     struct Bus(Child, String);
@@ -268,6 +276,17 @@ mod tests {
             [("title", "Asha Rao".into()), ("body", "teams.live.com\n\nThrough the portal".into())].into();
         send(&c, ("org.freedesktop.portal.Notification", "AddNotification"), &("abc", details));
         check("Asha Rao", "Through the portal");
+        let details: HashMap<&str, Value> = [("title", "Asha Rao".into()), ("body", "From the sandbox".into())].into();
+        let to = ("org.freedesktop.impl.portal.Notification", "AddNotification");
+        send(&c, to, &("com.github.IsmaelMartinez.teams_for_linux", "abc", details));
+        check("Asha Rao", "From the sandbox");
+        // The same notification again, in the place of the first one, and then one with another text
+        for text in ["Replaced", "Replaced", "Replaced by something new"] {
+            let none: HashMap<&str, Value> = HashMap::new();
+            send(&c, NOTIFY, &("teams-for-linux", 7u32, "", "Ben", text, Vec::<&str>::new(), none, -1i32));
+        }
+        check("Ben", "Replaced");
+        check("Ben", "Replaced by something new");
         assert!(from.recv_timeout(Duration::from_millis(200)).is_err(), "nothing else came");
     }
 

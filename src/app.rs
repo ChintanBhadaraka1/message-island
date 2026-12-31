@@ -35,6 +35,8 @@ struct App {
     /// The person has put the remark about missing access away.
     later: bool,
     setup: bool,
+    /// The shortcuts that work here: for the last messages, and for a pause
+    keys: [&'static str; 2],
     menu: bool,
     list: Option<Open>,
     hover: bool,
@@ -49,6 +51,7 @@ struct App {
     settle: Timer,
     clock: Timer,
     resume: Timer,
+    uncover: Timer,
     demo: Timer,
 }
 
@@ -110,16 +113,18 @@ impl App {
 
     fn arrived(&mut self, messages: Vec<Message>) {
         self.covered = self.desktop.full_screen();
-        let ids: Vec<String> = messages.iter().map(|m| m.id.clone()).collect();
+        let ids: Vec<String> = messages.iter().filter(|m| m.kind != Kind::Call).map(|m| m.id.clone()).collect();
         let call = messages.iter().any(|m| m.kind == Kind::Call);
         let quiet = self.paused() || self.covered;
         let changed = self.feed.arrived(messages, quiet);
+        if self.list.is_some() || self.menu || self.setup && !self.trying() {
+            self.feed.drop_cards(); // it can be seen in the list
+            return self.arrange();
+        }
         if !quiet && self.settings.tidy {
             self.source.remove(ids);
         }
-        if self.list.is_some() || self.menu || self.setup && !self.trying() {
-            self.feed.drop_cards(); // it can be seen in the list
-        } else if changed {
+        if changed {
             self.show_card();
             view::nudge(&self.ui);
         } else if self.feed.card().is_none() {
@@ -228,7 +233,28 @@ impl App {
                 self.resized(); // also when the size stays the same
             }
         }
+        // Nobody tells when a locked screen is open again, so look now and then while something waits behind it.
+        if (self.covered && unread) != self.uncover.running() {
+            if self.uncover.running() {
+                self.uncover.stop();
+            } else {
+                self.uncover.start(TimerMode::Repeated, Duration::from_secs(4), || with(Self::look_if_covered));
+            }
+        }
         self.tip();
+    }
+
+    /// Goes out of the way of a full-screen app, or comes back afterwards.
+    fn look_if_covered(&mut self) {
+        let covered = self.desktop.full_screen();
+        if covered != self.covered {
+            self.covered = covered;
+            if covered {
+                self.feed.drop_cards();
+                self.card.stop();
+            }
+            self.arrange();
+        }
     }
 
     fn tip(&self) {
@@ -307,7 +333,6 @@ impl App {
     }
 
     fn open_list(&mut self, how: Open) {
-        self.source.check();
         self.feed.drop_cards();
         self.card.stop();
         self.list = Some(how);
@@ -420,24 +445,17 @@ impl App {
             Signal::Woke => {
                 self.source.check();
                 self.keep_pause();
+                self.look_if_covered();
                 self.arrange();
             }
             Signal::Theme => self.apply_look(),
             Signal::Screen => {
-                let covered = self.desktop.full_screen();
                 if self.feed.unread() > 0 && platform::teams_in_front() {
                     // Whoever goes to Teams sees there what is new.
                     self.feed.read_all();
                     self.arrange();
                 }
-                if covered != self.covered {
-                    self.covered = covered;
-                    if covered {
-                        self.feed.drop_cards();
-                        self.card.stop();
-                    }
-                    self.arrange();
-                }
+                self.look_if_covered();
             }
             Signal::OpenedAgain => {
                 self.desktop.raise();
@@ -456,7 +474,7 @@ impl App {
     }
 
     fn show_setup(&self) {
-        view::show_setup(&self.ui, self.access, self.settings.shortcuts, platform::starts_at_login());
+        view::show_setup(&self.ui, self.access, self.keys[0], platform::starts_at_login());
     }
 
     /// Takes over the theme and the wish for less movement.
@@ -483,17 +501,17 @@ impl App {
         let choice = |label: &str, options| Item::Choice { label: label.into(), options };
         let s = &self.settings;
         let place = s.position();
-        let mut items = vec![entry(menu::LIST, "Last messages", if s.shortcuts { "Ctrl+Alt+M" } else { "" })];
+        let mut items = vec![entry(menu::LIST, "Last messages", self.keys[0])];
         if self.access == Some(Access::Denied) {
             items.push(entry(menu::ALLOW, "Allow access to notifications…", ""));
         }
         if self.paused() {
-            items.push(entry(menu::RESUME, "Resume", if s.shortcuts { "Ctrl+Alt+Shift+M" } else { "" }));
+            items.push(entry(menu::RESUME, "Resume", self.keys[1]));
         } else {
             items.extend([
                 entry(menu::PAUSE_HOUR, "Pause for 1 hour", ""),
                 entry(menu::PAUSE_DAY, "Pause until 8:00 tomorrow", ""),
-                entry(menu::PAUSE, "Pause until I resume", if s.shortcuts { "Ctrl+Alt+Shift+M" } else { "" }),
+                entry(menu::PAUSE, "Pause until I resume", self.keys[1]),
             ]);
         }
         items.extend([
@@ -547,7 +565,7 @@ impl App {
             menu::TIDY => self.settings.tidy = !self.settings.tidy,
             menu::KEYS => {
                 self.settings.shortcuts = !self.settings.shortcuts;
-                self.desktop.set_shortcuts(self.settings.shortcuts);
+                self.keys = self.desktop.set_shortcuts(self.settings.shortcuts);
                 self.show_setup();
             }
             menu::LOGIN => {
@@ -562,6 +580,9 @@ impl App {
             menu::SHOW..menu::HOLD => {
                 if let Some(c) = SHOWS.get(at(menu::SHOW)) {
                     self.settings.show = c.0;
+                    if let Some(card) = self.feed.card() {
+                        view::show_card(&self.ui, card, c.0, now()); // at once, also on the card that is on
+                    }
                 }
             }
             menu::HOLD..menu::PLACE => {
@@ -748,6 +769,7 @@ pub fn run(options: Options) -> crate::Outcome {
         folder,
         setup: !settings.ready && !options.demo,
         settings,
+        keys: ["", ""],
         access: options.demo.then_some(Access::Allowed),
         later: false,
         menu: false,
@@ -762,6 +784,7 @@ pub fn run(options: Options) -> crate::Outcome {
         settle: Timer::default(),
         clock: Timer::default(),
         resume: Timer::default(),
+        uncover: Timer::default(),
         demo: Timer::default(),
     };
     APP.set(Some(app));
@@ -769,7 +792,7 @@ pub fn run(options: Options) -> crate::Outcome {
         a.apply_look();
         a.apply_place();
         a.desktop.set_private(a.settings.private);
-        a.desktop.set_shortcuts(a.settings.shortcuts);
+        a.keys = a.desktop.set_shortcuts(a.settings.shortcuts);
         a.covered = a.desktop.full_screen();
         a.show_setup();
         a.desktop.set_tray();

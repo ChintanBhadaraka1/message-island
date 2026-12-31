@@ -96,8 +96,8 @@ Measure, and write real numbers with the machine they were measured on. Never pu
 - The banner hook (`EVENT_OBJECT_UNCLOAKED`) came after 0.09 to 0.2 s or not at all, and the watch on the notification folder came on only one of the
   three systems. Neither is used.
 - Reading the list takes about 10 ms, but another project measured that each read makes Windows write about 6 MB to its database while a
-  notification exists (github.com/devcode90/Dynamic-Island-for-Windows, issue 247). So there is no read every few seconds. The safety
-  read is every 5 minutes, and when Teams comes to the front or the list is opened (that finds notifications which are gone).
+  notification exists (github.com/devcode90/Dynamic-Island-for-Windows, issue 247). So there is no read every few seconds. The
+  safety read is every 5 minutes until the signal has brought a message once, and then every hour. In between only the access is checked.
 - After access is taken away in Settings, the status changes at once and reading fails with 0x80070005.
 - **The listener does not hand over the website of a browser notification.** Teams in a plain browser tab can't be told apart from other
   websites on Windows, so it is not shown. Teams installed as an app from Edge or Chrome has its own app id.
@@ -136,7 +136,7 @@ Take the first item that is not ticked.
 - [x] 3.5 Full screen, screen sharing, several screens, scaling, sleep and wake, reduced motion
 
 ### Phase 4: files
-- [ ] 4.1 Windows setup file, per user, no admin rights, with install, update and removal tried on the Windows runner
+- [x] 4.1 Windows setup file, per user, no admin rights, with install, update and removal tried on the Windows runner
 - [ ] 4.2 Linux .deb, AppImage and .tar.gz
 - [ ] 4.3 macOS app in a zip
 - [ ] 4.4 Size, RAM, CPU and delay measured on the runners; unused crates and features removed; numbers written in README.md
@@ -162,3 +162,7 @@ One line for each choice made without asking the owner.
 - The uninstaller for Windows also deletes the settings file, because it holds nothing but choices.
 - Artifacts of the builds can't be downloaded from the cloud (its network settings refuse the storage server), so the pictures that the tests save on Windows and macOS were not looked at. The owner's checks ask for a look there.
 - The branches `claude/try-*` and `claude/probe` were only for trying things on GitHub's computers. The cloud may not delete branches, so the owner can.
+- A notification that replaces another one (Linux) is a new message if its text is different: Teams on the web may use one notification for a whole chat, and a lost message is worse than one that shows twice.
+- On macOS, one or two old notifications that were never on the screen before can play once when somebody opens Notification Center, because they look the same as new banners there.
+- After the last start of a card, Windows is asked to take back the memory for painting (`SetProcessWorkingSetSize`). So the number at rest is very small, and the one while a message is shown is the honest one to publish.
+- On keyboards where AltGr+M writes a letter, the shortcut for the list is Ctrl+Alt+Shift+M and there is none for the pause.

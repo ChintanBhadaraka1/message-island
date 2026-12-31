@@ -183,9 +183,9 @@ impl Desktop {
     pub fn open_menu(&self) {
         self.0.native.open_menu();
     }
-    /// Turns the shortcuts on or off.
-    pub fn set_shortcuts(&self, on: bool) {
-        self.0.native.set_shortcuts(on);
+    /// Turns the shortcuts on or off. Returns those that work now: for the last messages, and for a pause.
+    pub fn set_shortcuts(&self, on: bool) -> [&'static str; 2] {
+        self.0.native.set_shortcuts(on)
     }
     /// Keeps the island out of screenshots and shared screens, where the system can do that.
     pub fn set_private(&self, on: bool) {

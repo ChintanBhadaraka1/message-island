@@ -181,7 +181,7 @@ pub fn show_pill(ui: &Island, feed: &Feed, show: Show, paused: bool, trouble: bo
     });
 }
 
-pub fn show_setup(ui: &Island, access: Option<Access>, shortcuts: bool, login: bool) {
+pub fn show_setup(ui: &Island, access: Option<Access>, key: &str, login: bool) {
     let (title, text, button) = match access {
         Some(Access::Allowed) => ("Reading notifications works", ALLOWED, ""),
         Some(Access::Denied) => ("Let Message Island see notifications", DENIED, BUTTON),
@@ -202,7 +202,7 @@ pub fn show_setup(ui: &Island, access: Option<Access>, shortcuts: bool, login: b
         where_text: WHERE.into(),
         login_text: LOGIN.into(),
         login,
-        keys_text: if shortcuts { KEYS } else { "" }.into(),
+        keys_text: if key.is_empty() { "".into() } else { format!("{key} opens the last messages.").into() },
     });
 }
 
@@ -216,16 +216,15 @@ mod words {
     pub const STYLE: &str = "In Teams, open Settings > Notifications. If it offers a style, choose Windows and not Teams built-in. In Windows, notifications for Teams must be on.";
     pub const WHERE: &str =
         "The island comes when a message arrives. Its icon is next to the clock, maybe behind the small arrow.";
-    pub const KEYS: &str = "Ctrl+Alt+M opens the last messages.";
 }
 #[cfg(target_os = "macos")]
 mod words {
-    pub const DENIED: &str = "In System Settings > Privacy & Security > Accessibility, turn on Message Island. macOS has no smaller permission for this. The app only looks at Teams’ banners.";
+    pub const DENIED: &str = "In System Settings > Privacy & Security > Accessibility, turn on Message Island. If it is on already, for example after an update, remove it with the minus button and add it again. The app only looks at Teams’ banners.";
     pub const BUTTON: &str = "Open System Settings";
     pub const BROKEN: &str = "Notification Centre doesn’t answer. The app keeps trying.";
     pub const STYLE: &str = "In Teams, open Settings > Notifications. If it offers a style, choose Mac and not Teams built-in. In System Settings > Notifications, allow Teams and choose Banners or Alerts.";
-    pub const WHERE: &str = "The island comes when a message arrives. Its icon is in the menu bar.";
-    pub const KEYS: &str = "Control+Option+M opens the last messages.";
+    pub const WHERE: &str =
+        "Move the app to Applications first. The island comes when a message arrives, and its icon is in the menu bar.";
 }
 #[cfg(target_os = "linux")]
 mod words {
@@ -234,7 +233,6 @@ mod words {
     pub const BROKEN: &str = "The desktop’s message bus (D-Bus) can’t be followed. The app keeps trying.";
     pub const STYLE: &str = "Use Teams in Edge or Chrome, or Teams for Linux, and allow its notifications. Firefox doesn’t say which website a notification is from, so that can’t work.";
     pub const WHERE: &str = "The island comes when a message arrives. A right click on it opens the menu.";
-    pub const KEYS: &str = "Ctrl+Alt+M opens the last messages.";
 }
 use words::*;
 
