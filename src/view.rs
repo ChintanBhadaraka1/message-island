@@ -59,7 +59,7 @@ pub fn ago(time: i64, now: i64) -> String {
     }
 }
 
-/// Up to two letters for the round picture. Empty for names that don't start with letters, such as phone numbers.
+/// Up to two letters for the round picture. Empty for names without a word, such as phone numbers.
 fn initials(name: &str) -> String {
     let name = name.split(['(', '|']).next().unwrap_or("");
     let words = name.split(|c: char| c.is_whitespace() || ",/".contains(c));
@@ -263,7 +263,7 @@ mod tests {
             ("मीरा शाह", "म"),
             ("שרה לוי", "ש"),
             ("山田 太郎", "山"),
-            ("👋 Team", ""),
+            ("👋 Team", "T"),
         ] {
             assert_eq!(initials(name).as_str(), letters, "{name}");
         }
