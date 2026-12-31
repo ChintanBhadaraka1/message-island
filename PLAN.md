@@ -89,7 +89,7 @@ Take the first item that is not ticked.
 
 ### Phase 1: base and proof
 - [x] 1.1 Bring over the shell from Cricket Island: it builds, shows an empty pill, renders named views with `--screenshot <file>`; tests, fmt, clippy pass
-- [ ] 1.2 `.github/workflows/build.yml`: format, clippy, tests, release builds on Windows, Linux and macOS for pushes to main; artifacts kept 7 days; actions pinned by commit; read-only permissions
+- [x] 1.2 `.github/workflows/build.yml`: format, clippy, tests, release builds on Windows, Linux and macOS for pushes to main; artifacts kept 7 days; actions pinned by commit; read-only permissions
 - [ ] 1.3 Proof on the Windows runner: a small test program sends a toast, the listener reads it, and each wake-up signal is timed. Write the result and the choice under Decisions
 - [ ] 1.4 Message model, Teams recognition, duplicates, queue and grouping as plain Rust with thorough tests
 
