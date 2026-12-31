@@ -3,6 +3,14 @@
 The cloud can't sign in to Teams and has no real Windows or Mac screen for you to look at. Each finished item adds a short check here.
 Tick what is fine, or write under it what you saw. The next run fixes written problems first.
 
+## The page and the files
+
+The cloud may not open the live page or GitHub's file servers. GitHub reports that the page was published, all six download links lead to a file, and the checksums match the files that passed the tests. Nobody has looked at it in a browser yet.
+
+- [ ] https://chintanbhadaraka1.github.io/message-island/ opens and looks right, on your PC and on your phone.
+- [ ] The download starts, and Windows lets you open the file (More info > Run anyway).
+- [ ] You can delete the branches `claude/probe`, `claude/mac-1` and `claude/try-1` to `claude/try-14`. They were only for trying things, and the cloud may not delete branches.
+
 ## Windows, with real Teams
 
 - [ ] A chat message in Teams shows up in the island. (If not: in Teams, open Settings > Notifications. If it offers a style, choose Windows. Then look whether Windows itself shows the message.)

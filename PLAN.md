@@ -146,7 +146,7 @@ Take the first item that is not ticked.
 - [x] 5.2 Setup guide `docs/guide.html`, step by step for each system: download, the "unknown app" warning, the permission, the Teams setting, start with the system, a table of problems and fixes, update and removal
 - [x] 5.3 `.github/workflows/release.yml`: publishes the version of Cargo.toml when `RELEASE` on main names it, only if that release doesn't exist and every build passed; adds SHA-256 sums
 - [x] 5.4 Full review of the behaviour list above, code, privacy promises and texts; fix what is missing
-- [ ] 5.5 Release 0.9.0 as a beta, then check that every download link on the live page works
+- [x] 5.5 Release 0.9.0 as a beta, then check that every download link on the live page works (released on 31 Dec 2026; all six links lead to their files and the checksums match, but the cloud may not open the live page itself, so that is in OWNER-CHECKS.md)
 
 ## Assumptions
 
@@ -161,7 +161,7 @@ One line for each choice made without asking the owner.
 - A look at the list also counts as read, so the small pill never stays for nothing.
 - The uninstaller for Windows also deletes the settings file, because it holds nothing but choices.
 - Artifacts of the builds can't be downloaded from the cloud (its network settings refuse the storage server), so the pictures that the tests save on Windows and macOS were not looked at. The owner's checks ask for a look there.
-- The branches `claude/try-*` and `claude/probe` were only for trying things on GitHub's computers. The cloud may not delete branches, so the owner can.
+- The branches `claude/try-*`, `claude/mac-1` and `claude/probe` were only for trying things on GitHub's computers. The cloud may not delete branches, so the owner can.
 - A notification that replaces another one (Linux) is a new message if its text is different: Teams on the web may use one notification for a whole chat, and a lost message is worse than one that shows twice.
 - On macOS, one or two old notifications that were never on the screen before can play once when somebody opens Notification Center, because they look the same as new banners there.
 - After the last start of a card, Windows is asked to take back the memory for painting (`SetProcessWorkingSetSize`). So the number at rest is very small, and the one while a message is shown is the honest one to publish.
@@ -170,4 +170,4 @@ One line for each choice made without asking the owner.
 - Until the release exists, the page says "Ready in a moment" instead of a link.
 - Linux and macOS hand over the notifications of all apps. The program keeps nothing of those that aren't from Teams, except a fingerprint (a number) of a banner on macOS, to know it again.
 - Item 5.4: two independent reviews of the code and the pages were made and their findings fixed. What is left on purpose: the island can't see full-screen apps that are native Wayland windows, and the click on a message can't open the chat itself.
-- The released files have not been downloaded from this cloud: its network settings refuse GitHub's file servers and the live page.
+- The released files have not been downloaded and the live page has not been opened from this cloud: its settings refuse GitHub's file servers and the page.
