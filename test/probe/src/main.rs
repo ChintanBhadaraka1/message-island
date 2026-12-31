@@ -67,14 +67,15 @@ fn set(path: &str, name: &str, value: &str, dword: bool) {
 }
 
 fn send(aumid: &str, texts: &[&str], attribution: Option<&str>, tag: &str) -> windows::core::Result<()> {
-    let mut xml = String::from("<toast><visual><binding template=\"ToastGeneric\">");
+    let scenario = if tag == "alarm" { " scenario=\"alarm\"" } else if tag == "call" { " scenario=\"incomingCall\"" } else { "" };
+    let mut xml = format!("<toast{scenario}><visual><binding template=\"ToastGeneric\">");
     for t in texts {
         xml += &format!("<text>{t}</text>");
     }
     if let Some(a) = attribution {
         xml += &format!("<text placement=\"attribution\">{a}</text>");
     }
-    xml += "</binding></visual><audio silent=\"true\"/></toast>";
+    xml += "</binding></visual><actions><action content=\"OK\" arguments=\"ok\"/></actions><audio silent=\"true\"/></toast>";
     let doc = XmlDocument::new()?;
     doc.LoadXml(&HSTRING::from(xml))?;
     let toast = ToastNotification::CreateToastNotification(&doc)?;
@@ -89,6 +90,30 @@ fn send(aumid: &str, texts: &[&str], attribution: Option<&str>, tag: &str) -> wi
     }))?;
     log(format!("SENT {}", texts.join(" | ")));
     notifier.Show(&toast)
+}
+
+fn key_time(k: &str) -> String {
+    let out = std::process::Command::new("reg").args(["query", k, "/s"]).output().unwrap();
+    String::from_utf8_lossy(&out.stdout).into_owned()
+}
+
+/// Told by Windows when anything below the notification settings changes. Windows notes the time of the last notification there.
+fn watch_registry() {
+    use windows::Win32::System::Registry::*;
+    std::thread::spawn(|| unsafe {
+        let mut key = HKEY::default();
+        let path = HSTRING::from("Software\\Microsoft\\Windows\\CurrentVersion\\Notifications\\Settings");
+        let r = RegOpenKeyExW(HKEY_CURRENT_USER, &path, None, KEY_NOTIFY | KEY_READ, &mut key);
+        println!("registry watch: {r:?}");
+        loop {
+            let what = REG_NOTIFY_CHANGE_LAST_SET | REG_NOTIFY_CHANGE_NAME;
+            let r = RegNotifyChangeKeyValue(key, true, what, None, false);
+            if r.is_err() {
+                return log(format!("registry watch ended {r:?}"));
+            }
+            log("REGISTRY change".into());
+        }
+    });
 }
 
 fn describe(n: &UserNotification) -> windows::core::Result<String> {
@@ -109,6 +134,26 @@ fn main() -> windows::core::Result<()> {
         set(&format!("HKCU\\Software\\Classes\\AppUserModelId\\{id}"), "DisplayName", name, false);
     }
     let listener = UserNotificationListener::Current()?;
+    if std::env::args().any(|a| a == "status") {
+        let list = listener.GetNotificationsAsync(NotificationKinds::Toast).and_then(|a| a.join()).and_then(|l| l.Size());
+        println!("  child: status {:?}, list {list:?}", listener.GetAccessStatus());
+        return Ok(());
+    }
+    let child = || {
+        let me = std::env::current_exe().unwrap();
+        let out = std::process::Command::new(me).arg("status").output().unwrap();
+        println!("{}", String::from_utf8_lossy(&out.stdout));
+    };
+    if listener.GetAccessStatus()? != UserNotificationListenerAccessStatus::Allowed {
+        for hive in ["HKCU", "HKLM"] {
+            let store = format!("{hive}\\Software\\Microsoft\\Windows\\CurrentVersion\\CapabilityAccessManager\\ConsentStore\\userNotificationListener");
+            println!("{}", key_time(&store));
+            set(&store, "Value", "Allow", false);
+            child();
+            set(&format!("{store}\\NonPackaged"), "Value", "Allow", false);
+            child();
+        }
+    }
     println!("status before: {:?}", listener.GetAccessStatus());
     println!("request: {:?}", listener.RequestAccessAsync().and_then(|a| a.join()));
     println!("status after: {:?}", listener.GetAccessStatus());
@@ -118,6 +163,7 @@ fn main() -> windows::core::Result<()> {
     }));
     println!("NotificationChanged: {changed:?}");
 
+    watch_registry();
     std::thread::spawn(|| unsafe {
         for (a, b) in [(0x8000, 0x8003), (0x8017, 0x8018)] {
             let h = SetWinEventHook(a, b, None, Some(hook), 0, 0, WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS);
@@ -153,6 +199,7 @@ fn main() -> windows::core::Result<()> {
     let (stop, stopped) = mpsc::channel::<()>();
     let poll = std::thread::spawn(move || {
         let l = UserNotificationListener::Current().unwrap();
+        let mut errors = 0;
         let mut seen = std::collections::HashSet::new();
         let mut times = Vec::new();
         while stopped.try_recv().is_err() {
@@ -167,10 +214,16 @@ fn main() -> windows::core::Result<()> {
                         }
                     }
                 }
-                Err(e) => log(format!("list error {e:?}")),
+                Err(e) => {
+                    errors += 1;
+                    if errors < 4 {
+                        log(format!("list error {e:?}"));
+                    }
+                }
             }
             std::thread::sleep(Duration::from_millis(15));
         }
+        times.push(0.0);
         times.sort_by(f64::total_cmp);
         println!("list calls {}: median {:.2} ms, slowest {:.1} ms", times.len(), times[times.len() / 2], times[times.len() - 1]);
     });
@@ -180,10 +233,11 @@ fn main() -> windows::core::Result<()> {
     std::thread::sleep(Duration::from_secs(4));
     println!("send: {:?}", send("MSEdge", &["Ben Ito", "Slides are ready"], Some("teams.microsoft.com"), ""));
     std::thread::sleep(Duration::from_secs(4));
-    println!("send: {:?}", send(teams, &["Asha Rao", "same tag 1"], None, "chat1"));
-    std::thread::sleep(Duration::from_secs(4));
-    println!("send: {:?}", send(teams, &["Asha Rao", "same tag 2"], None, "chat1"));
-    std::thread::sleep(Duration::from_secs(4));
+    println!("send: {:?}", send(teams, &["Asha Rao", "alarm"], None, "alarm"));
+    std::thread::sleep(Duration::from_secs(6));
+    println!("send: {:?}", send(teams, &["Asha Rao", "call"], None, "call"));
+    std::thread::sleep(Duration::from_secs(6));
+    println!("settings: {}", key_time(&settings(teams)));
     for i in 0..5 {
         println!("send: {:?}", send(teams, &["Asha Rao", &format!("quick {i}")], None, ""));
         std::thread::sleep(Duration::from_millis(100));
@@ -194,8 +248,9 @@ fn main() -> windows::core::Result<()> {
     log("--- banners off".into());
     println!("send: {:?}", send(teams, &["Asha Rao", "no banner"], None, ""));
     std::thread::sleep(Duration::from_secs(4));
-    let list = listener.GetNotificationsAsync(NotificationKinds::Toast)?.join()?;
-    if let Some(n) = list.into_iter().next() {
+    if let Ok(list) = listener.GetNotificationsAsync(NotificationKinds::Toast).and_then(|a| a.join())
+        && let Some(n) = list.into_iter().next()
+    {
         log(format!("--- remove {:?}: {:?}", n.Id(), listener.RemoveNotification(n.Id()?)));
         std::thread::sleep(Duration::from_secs(1));
         let left = listener.GetNotificationsAsync(NotificationKinds::Toast)?.join()?;
@@ -210,6 +265,7 @@ fn main() -> windows::core::Result<()> {
         std::thread::sleep(Duration::from_secs(1));
         let list = listener.GetNotificationsAsync(NotificationKinds::Toast).and_then(|a| a.join()).and_then(|l| l.Size());
         println!("denied for {name}: status {:?}, list {list:?}", listener.GetAccessStatus());
+        child();
         println!("request again: {:?}", listener.RequestAccessAsync().and_then(|a| a.join()));
         set(&path, "Value", "Allow", false);
         std::thread::sleep(Duration::from_secs(1));
