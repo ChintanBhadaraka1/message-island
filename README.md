@@ -31,12 +31,12 @@ Measured by GitHub on 31 Dec 2026 on clean computers (Windows Server 2025, Ubunt
 
 | | Windows | Linux | macOS |
 |---|---|---|---|
-| Download | 3.5 MB setup file | 4.0 MB .deb, 5.6 MB AppImage | 4.0 MB zip |
+| Download | 3.5 MB setup file | 4.0 MB .deb, 5.7 MB AppImage | 4.0 MB zip |
 | RAM | 10 MB while the pill is shown, 1.4 MB at rest | 15 MB at rest | 42 MB at rest, 47 MB with a message |
-| Processor time at rest | none measured in 20 s | none measured in 10 s | 0.03 s in 20 s |
-| From the notification to the island | 0.10 s (slowest of 10: 0.14 s) | 0.02 s (one try on another machine) | 0.19 s (slowest of 6: 0.20 s), until the text was read |
+| Processor time at rest | none measured in 20 s | none measured in 10 s | 0.06 s in 20 s |
+| From the notification to the island | 0.08 s (slowest of 10: 0.13 s) | 0.02 s (one try on another machine) | 0.15 s (slowest of 6: 0.21 s), until the text was read |
 
-On Windows the app hands back the memory for painting whenever nothing is shown, so the number at rest says little; its own memory was 6.7 MB. The Mac misses the goal of 30 MB. Teams' own delay comes before all of this and can't be changed from here.
+On Windows the app hands back the memory for painting whenever nothing is shown, so the number at rest says little; its own memory was 7.4 MB. The Mac misses the goal of 30 MB. Teams' own delay comes before all of this and can't be changed from here.
 
 ## Build it yourself
 
