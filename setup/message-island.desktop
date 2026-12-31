@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Message Island
+Comment=Shows your Teams messages in a small island on your screen (unofficial)
+Exec=message-island
+Icon=message-island
+Terminal=false
+Categories=Utility;Network;InstantMessaging;
+StartupNotify=false

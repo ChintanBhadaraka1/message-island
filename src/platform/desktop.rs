@@ -112,6 +112,7 @@ impl Desktop {
         Ok(desktop)
     }
 
+    #[cfg(any(windows, target_os = "linux"))]
     pub fn native(&self) -> &Native {
         &self.0.native
     }
