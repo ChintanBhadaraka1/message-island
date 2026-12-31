@@ -277,7 +277,9 @@ impl<T: Fn(News)> Reader<T> {
             let number = id.split('-').next().and_then(|n| n.parse().ok());
             if let Some(n) = number.filter(|_| self.known.get(id) == Some(&true)) {
                 let _ = listener.RemoveNotification(n);
-                self.known.remove(id); // so it doesn't look as if somebody had read it
+                // Windows takes a moment. From now on this one is none of ours, so it neither comes again nor looks as if
+                // somebody had read it.
+                self.known.insert(id.clone(), false);
             }
         }
     }
@@ -472,8 +474,12 @@ mod tests {
         };
         assert!(there());
         source.remove(vec![id.clone()]);
-        std::thread::sleep(Duration::from_millis(500));
-        assert!(!there(), "Windows has let it go");
+        let start = Instant::now();
+        while there() {
+            assert!(start.elapsed() < Duration::from_secs(10), "Windows has let it go");
+            std::thread::sleep(Duration::from_millis(100));
+        }
+        println!("Windows needed {} ms to take it out", start.elapsed().as_millis());
         source.check();
         std::thread::sleep(Duration::from_secs(2));
         assert!(
