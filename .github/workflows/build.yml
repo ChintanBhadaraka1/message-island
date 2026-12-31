@@ -32,26 +32,82 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { persist-credentials: false }
       - run: rustup toolchain install stable --profile minimal --component rustfmt,clippy --target ${{ matrix.target }} && rustup default stable
-      - run: sudo apt-get update && sudo apt-get install -y libfontconfig1-dev dbus-x11
+      - run: sudo apt-get update && sudo apt-get install -y libfontconfig1-dev dpkg-dev xvfb xdotool openbox dbus-x11 python3-dbus imagemagick squashfs-tools
         if: matrix.name == 'linux'
       - run: cargo fmt --check
         if: matrix.name == 'linux'
       - run: cargo clippy --locked --all-targets --target ${{ matrix.target }} -- -D warnings
       - run: cargo test --locked --target ${{ matrix.target }}
+      - run: test/mac-center.sh
+        if: matrix.name == 'macos'
       - name: Real notifications
-        if: matrix.name == 'windows'
+        if: matrix.name != 'linux'
         run: cargo test --locked --target ${{ matrix.target }} -- --ignored --nocapture --test-threads 1
       - run: cargo build --locked --release --target ${{ matrix.target }}
+      - run: mkdir -p out/pictures && $(command -v python3 || command -v python) setup/licences.py ${{ matrix.target }} out/Licences.txt
+        shell: bash
+      - name: Try it on this PC
+        if: matrix.name == 'windows'
+        shell: powershell
+        run: ./test/windows.ps1 target/${{ matrix.target }}/release/${{ matrix.file }} out/pictures
+      - name: Linux files
+        if: matrix.name == 'linux'
+        run: |
+          test/island.sh target/${{ matrix.target }}/release/${{ matrix.file }} out/pictures
+          setup/linux.sh target/${{ matrix.target }}/release/${{ matrix.file }} out
+          setup/appimage.sh target/${{ matrix.target }}/release/${{ matrix.file }} out
+          test/files.sh out/Message-Island-Linux.deb out/Message-Island-Linux.AppImage out/Message-Island-Linux.tar.gz
+      - name: Mac app
+        if: matrix.name == 'macos'
+        run: |
+          test/macos.sh target/${{ matrix.target }}/release/${{ matrix.file }}
+          setup/macos.sh target/${{ matrix.target }}/release/${{ matrix.file }} out
       - name: Size and pictures
+        if: always()
         shell: bash
         run: |
           mkdir -p out/pictures
           cp target/${{ matrix.target }}/release/${{ matrix.file }} out/
           ls -l out
-          for view in pill card group call list setup menu; do
-            out/${{ matrix.file }} --screenshot out/pictures/$view-dark.png --view $view --backdrop
-            out/${{ matrix.file }} --screenshot out/pictures/$view-light.png --view $view --backdrop --light
+          for view in pill card group call list setup menu permission; do
+            out/${{ matrix.file }} --screenshot out/pictures/view-$view-dark.png --view $view --backdrop
+            out/${{ matrix.file }} --screenshot out/pictures/view-$view-light.png --view $view --backdrop --light
           done
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with: { name: 'message-island-${{ matrix.name }}', path: out, if-no-files-found: warn, retention-days: 7 }
+
+  # The setup file for Windows, tried on another clean PC.
+  setup:
+    name: app (setup file)
+    needs: build
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { name: message-island-windows, path: windows }
+      - run: sudo apt-get update && sudo apt-get install -y nsis
+      - name: Build the setup file
+        run: |
+          version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
+          mkdir -p out
+          makensis -V2 -DAPP="$PWD/windows/message-island.exe" -DLICENCES="$PWD/windows/Licences.txt" -DVERSION="$version" -DOUT="$PWD/out/Message-Island-Setup.exe" setup/windows.nsi
+          ls -l out
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: message-island-windows-setup, path: out, if-no-files-found: error, retention-days: 7 }
+  try-setup:
+    name: app (try setup file)
+    needs: setup
+    if: ${{ !cancelled() && needs.setup.result == 'success' }}
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { name: message-island-windows-setup, path: out }
+      - run: ./test/setup.ps1 out/Message-Island-Setup.exe
+        shell: pwsh

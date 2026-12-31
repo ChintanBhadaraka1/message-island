@@ -1,0 +1,60 @@
+name: Release
+# Publishes the version of Cargo.toml when the file RELEASE on main names it. It does nothing if that release exists
+# already, and publishes only if every build and every test on this commit has passed. A version below 1.0 is a beta.
+on:
+  push:
+    branches: [main]
+    paths: [RELEASE]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: release
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      tag: ${{ steps.version.outputs.tag }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - name: Check the version # `gh` finds the repository in the clone
+        id: version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ "$GITHUB_REF" != refs/heads/main ]; then echo "::error::Run this on main"; exit 1; fi
+          version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
+          wanted=$(tr -d '[:space:]' < RELEASE)
+          if [ "$version" != "$wanted" ]; then echo "::error::RELEASE names '$wanted', but Cargo.toml has $version"; exit 1; fi
+          if gh release view "v$version" >/dev/null 2>&1; then echo "::notice::v$version is already published"; exit 0; fi
+          [ -f "setup/notes/$version.md" ] || { echo "::error::setup/notes/$version.md is missing"; exit 1; }
+          echo "tag=v$version" >> "$GITHUB_OUTPUT"
+  app:
+    needs: version
+    if: needs.version.outputs.tag != ''
+    uses: ./.github/workflows/build.yml
+  publish:
+    needs: [version, app]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { path: all, pattern: 'message-island-*', merge-multiple: true }
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.version.outputs.tag }}
+        run: |
+          mkdir files
+          for f in Message-Island-Setup.exe Message-Island-Linux.deb Message-Island-Linux.AppImage Message-Island-Linux.tar.gz Message-Island-macOS.zip; do
+            cp "all/$f" files/ # stops here if one is missing
+          done
+          (cd files && sha256sum * > SHA256SUMS.txt && cat SHA256SUMS.txt)
+          case "$TAG" in v0.*) beta="--prerelease" ;; *) beta="--latest" ;; esac
+          gh release create "$TAG" files/* --title "Message Island $TAG" --notes-file "setup/notes/${TAG#v}.md" --target "$GITHUB_SHA" $beta

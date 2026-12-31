@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Setup guide: Message Island</title>
+<meta name="description" content="How to set up Message Island on Windows, Linux and Mac: download, first opening, permission, the setting in Teams, and what to do when nothing shows up.">
+<link rel="icon" href="favicon.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="bar"><div class="wide"><img src="img/icon.png" width="32" height="32" alt=""><a href="./">Message Island</a></div></div>
+
+<main>
+<section class="wide" style="padding-bottom:0">
+  <h1 style="font-size:clamp(2rem,1.3rem + 2.6vw,3rem)">Setup guide</h1>
+  <p class="text">Three things have to be right: the app is open, it may see notifications, and Teams sends its messages to your computer’s own notifications. That takes about two minutes.</p>
+  <nav class="jump" aria-label="Your system"><a href="#windows">Windows</a><a href="#linux">Linux</a><a href="#mac">Mac</a><a href="#problems">Nothing shows up?</a><a href="#remove">Update or remove</a></nav>
+</section>
+
+<section class="wide" id="windows">
+  <h2>Windows 10 and 11</h2>
+  <ol class="steps">
+    <li><h3>Download and open the setup file</h3>
+      <p>Get <strong>Message-Island-Setup.exe</strong> from the <a href="./#download">download page</a> and open it. It installs for you alone and asks for no administrator password.</p>
+      <p>The file is not signed, because a certificate costs money every year. So Windows says “Windows protected your PC”. Choose <strong>More info</strong>, then <strong>Run anyway</strong>. Your browser may also ask whether to keep the file.</p></li>
+    <li><h3>Let it see notifications</h3>
+      <p>On Windows 11 this is often allowed already, and the welcome view shows a tick. If it shows a warning, choose <strong>Open Windows’ settings</strong> there. Turn on <strong>Notification access</strong>, and below it the switch for desktop apps.</p>
+      <p>By hand: Settings &gt; Privacy &amp; security &gt; Notifications. On Windows 10: Settings &gt; Privacy &gt; Notifications.</p></li>
+    <li><h3>Check the setting in Teams</h3>
+      <p>In Teams, open the <strong>…</strong> menu at the top, then <strong>Settings</strong> &gt; <strong>Notifications</strong>. If there is a choice of style, take <strong>Windows</strong> and not <strong>Teams built-in</strong>. Not every version of Teams has this choice.</p>
+      <p>In Windows, open Settings &gt; System &gt; Notifications and make sure that Teams is on. You may turn off its banners there if the island is enough for you. The notifications themselves must stay on.</p></li>
+    <li><h3>Try it</h3>
+      <p>Choose <strong>Try it</strong> in the welcome view to see a sample. Then ask somebody to write to you, while the chat with them is not open in Teams.</p>
+      <p>To have it every day, turn on <strong>Start with Windows</strong> there.</p></li>
+  </ol>
+  <div class="note text"><p><strong>Teams in the browser?</strong> Windows doesn’t tell apps which website a notification is from, so a normal tab can’t work. Install Teams as an app: in Edge, open Teams and choose <strong>…</strong> &gt; <strong>More tools</strong> &gt; <strong>Apps</strong> &gt; <strong>Install this site as an app</strong>. In Chrome: <strong>⋮</strong> &gt; <strong>Cast, save and share</strong> &gt; <strong>Install page as app</strong>. This way was tested with made-up notifications only.</p></div>
+</section>
+
+<section class="band" id="linux"><div class="wide">
+  <h2>Linux</h2>
+  <ol class="steps">
+    <li><h3>Install it, or just start it</h3>
+      <p><strong>Debian, Ubuntu and relatives:</strong> download the .deb and open it, or run <code>sudo apt install ./Message-Island-Linux.deb</code> in the folder of the download. Then start <strong>Message Island</strong> from your apps.</p>
+      <p><strong>Others:</strong> download the AppImage. In its properties, allow it to run as a program, and open it. There is also a .tar.gz with only the program.</p></li>
+    <li><h3>Use Teams in Edge or Chrome, or Teams for Linux</h3>
+      <p>In the browser, allow notifications for Teams when it asks. The desktop shows a notification as usual, and the island shows it too. No permission is needed.</p>
+      <p>Firefox doesn’t say which website a notification is from, so Teams in Firefox can’t be shown.</p></li>
+    <li><h3>Try it</h3>
+      <p>Choose <strong>Try it</strong> in the welcome view. To have it every day, turn on <strong>Start when I log in</strong>.</p>
+      <p>A right click on the island opens the menu. Some desktops, such as GNOME, show no icon for apps like this one. Then <kbd>Ctrl</kbd> <kbd>Alt</kbd> <kbd>M</kbd> or opening the app again brings the island back.</p></li>
+  </ol>
+  <p class="soft text">With Wayland, the island runs through XWayland, which almost every desktop has. The shortcuts may then only work in some apps, and a click opens Teams in the browser if its window can’t be reached.</p>
+</div></section>
+
+<section class="wide" id="mac">
+  <h2>Mac</h2>
+  <ol class="steps">
+    <li><h3>Download it and move it to Applications</h3>
+      <p>Open <strong>Message-Island-macOS.zip</strong> and move <strong>Message Island</strong> into your Applications folder. It needs an Apple processor (M1 or newer).</p></li>
+    <li><h3>Open it for the first time</h3>
+      <p>The app is not signed with a paid Apple certificate, so macOS refuses the first time. Open it once and close the message. Then go to <strong>System Settings</strong> &gt; <strong>Privacy &amp; Security</strong>, scroll down to the line about Message Island, and choose <strong>Open Anyway</strong>.</p></li>
+    <li><h3>Give it the Accessibility permission</h3>
+      <p>macOS has no way for an app to be told about other apps’ notifications. So the island watches the banners on your screen, and that needs <strong>Accessibility</strong>. In the welcome view, choose <strong>Open System Settings</strong> and turn on Message Island in the list.</p>
+      <p>This permission allows a lot, so you should know what it is used for: the app only looks into Notification Center’s window, and only keeps what comes from Teams. You can read the <a href="https://github.com/ChintanBhadaraka1/message-island/blob/main/src/source/macos.rs">code that does it</a>.</p></li>
+    <li><h3>Check the settings for Teams</h3>
+      <p>In Teams, open <strong>Settings</strong> &gt; <strong>Notifications</strong>. If there is a choice of style, take <strong>Mac</strong>. In System Settings &gt; Notifications &gt; Microsoft Teams, allow notifications and choose <strong>Banners</strong> or <strong>Alerts</strong>. The island can only see what appears on the screen.</p></li>
+    <li><h3>Try it</h3>
+      <p>Choose <strong>Try it</strong> in the welcome view. The app has no icon in the Dock; it lives in the menu bar.</p></li>
+  </ol>
+</section>
+
+<section class="band" id="problems"><div class="wide">
+  <h2>Nothing shows up?</h2>
+  <p class="text">First look whether your computer itself shows a notification for the Teams message. If it doesn’t, the island can’t either, and the reason is in Teams or in the system’s settings.</p>
+  <div class="scroll"><table>
+    <thead><tr><th scope="col" style="width:36%">What you see</th><th scope="col">What to do</th></tr></thead>
+    <tbody>
+      <tr><td>No notification from the system either</td><td>In Teams, open Settings &gt; Notifications and choose Windows or Mac as the style, if there is such a choice. Look that Teams’ notifications are on in the system’s settings, and that Do Not Disturb is off in Teams.</td></tr>
+      <tr><td>The system shows it, the island doesn’t</td><td>Open the island’s menu. If it says “Allow access to notifications”, choose that. If it says “Resume”, it is paused. On Windows, use the Teams app or Teams installed as an app, not a browser tab. On Linux, don’t use Firefox.</td></tr>
+      <tr><td>Only some messages come</td><td>Teams gives no notification for the chat that is open in front of you, for muted chats, and often for messages you read on your phone.</td></tr>
+      <tr><td>I can’t find the island</td><td>With nothing new it isn’t there. Press <kbd>Ctrl</kbd> <kbd>Alt</kbd> <kbd>M</kbd>, on a Mac <kbd>Control</kbd> <kbd>Option</kbd> <kbd>M</kbd>, or open the app again. To always see it, choose “Keep a small pill when nothing is new” in the menu.</td></tr>
+      <tr><td>It is on the wrong screen</td><td>In the menu, set Screen to “Screen with the pointer”, or choose another position.</td></tr>
+      <tr><td>It doesn’t come over a video or a game</td><td>That is on purpose. Messages from that time are counted, and the pill appears when you leave full screen.</td></tr>
+      <tr><td>It is missing in my screenshot (Windows, Mac)</td><td>That is on purpose too. Turn off “Keep out of screenshots and screen sharing” in the menu.</td></tr>
+      <tr><td>Everything comes twice: banner and island</td><td>Turn off the banners for Teams in the system’s settings on Windows. On a Mac the banners must stay, because the island reads them.</td></tr>
+      <tr><td>The sender or the text is in the wrong place</td><td>Please <a href="https://github.com/ChintanBhadaraka1/message-island/issues">report it</a>, with your system and your version of Teams. Replace names and texts by made-up ones.</td></tr>
+    </tbody>
+  </table></div>
+</div></section>
+
+<section class="wide" id="remove">
+  <h2>Update or remove it</h2>
+  <p class="text">The app doesn’t look for updates, because it never goes online. New versions are on the <a href="./#download">download page</a>. Install them over the old one; your choices stay.</p>
+  <ul class="plain text">
+    <li><strong>Windows:</strong> Settings &gt; Apps &gt; Installed apps &gt; Message Island &gt; Uninstall. That also deletes its settings.</li>
+    <li><strong>Debian and Ubuntu:</strong> <code>sudo apt remove message-island</code>. With the AppImage, delete the file. The settings are in <code>~/.config/message-island</code>.</li>
+    <li><strong>Mac:</strong> turn off “Start when I log in” in the menu, quit, and move the app to the Bin. The settings are in <code>~/Library/Application Support/message-island</code>.</li>
+  </ul>
+</section>
+</main>
+
+<footer><div class="wide row">
+  <div class="text">
+    <p style="margin-top:0"><strong>Unofficial.</strong> Message Island is an independent project. It is not made, endorsed or supported by Microsoft. Microsoft Teams is a trademark of Microsoft.</p>
+    <p><a href="./">Message Island</a> · <a href="https://github.com/ChintanBhadaraka1/message-island">Source code</a> · <a href="https://github.com/ChintanBhadaraka1/message-island/issues">Report a problem</a></p>
+  </div>
+  <a class="slint" href="https://slint.dev"><img src="img/slint.png" width="424" height="194" alt="Made with Slint" loading="lazy"></a>
+</div></footer>
+</body>
+</html>

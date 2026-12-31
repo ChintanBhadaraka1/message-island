@@ -7,7 +7,7 @@
 
 use super::{Access, News, Raw, teams};
 use crate::platform::wide;
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, HashMap};
 use std::ptr::{null, null_mut};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
@@ -85,19 +85,24 @@ impl Source {
     }
 }
 
+/// Notifications by id, and whether each is from Teams
+type Known = HashMap<String, bool>;
+
 struct Reader<T: Fn(News)> {
     tell: T,
     state: Option<Access>,
-    /// Ids of the notifications that Windows has now
-    known: HashSet<String>,
+    listener: Option<UserNotificationListener>,
+    /// The notifications that Windows has now, by id, and whether each is from Teams
+    known: Known,
     /// Whether the list was read since access was allowed
     fresh: bool,
+    /// When it was read last because of a signal
     read_at: Instant,
 }
 
 impl<T: Fn(News)> Reader<T> {
     fn new(tell: T) -> Self {
-        Self { tell, state: None, known: HashSet::new(), fresh: false, read_at: Instant::now() }
+        Self { tell, state: None, listener: None, known: Known::new(), fresh: false, read_at: Instant::now() - CALM }
     }
 
     fn say(&mut self, new: Access) {
@@ -145,6 +150,7 @@ impl<T: Fn(News)> Reader<T> {
     /// Teams has a new notification. It can take a moment until it's in the list.
     fn look_for_new(&mut self) {
         std::thread::sleep(CALM.saturating_sub(self.read_at.elapsed()));
+        self.read_at = Instant::now();
         for wait in [0, 15, 30, 60, 120, 250, 500] {
             std::thread::sleep(Duration::from_millis(wait));
             if self.look() || self.state != Some(Access::Allowed) {
@@ -155,22 +161,22 @@ impl<T: Fn(News)> Reader<T> {
 
     /// Reads the list and tells what is different. True: there was something new.
     fn look(&mut self) -> bool {
-        self.read_at = Instant::now();
-        let all = match read_all() {
+        let (now, new) = match self.read_all() {
             Ok(Some(all)) => all,
             other => {
                 self.say(if other.is_ok() { Access::Denied } else { Access::Broken });
                 self.fresh = false;
+                self.listener = None;
                 return false;
             }
         };
         self.say(Access::Allowed);
-        let now: HashSet<String> = all.iter().map(|r| r.id.clone()).collect();
-        let gone: Vec<String> = self.known.difference(&now).cloned().collect();
+        let gone = self.known.iter().filter(|(id, teams)| **teams && !now.contains_key(*id));
+        let gone: Vec<String> = gone.map(|(id, _)| id.clone()).collect();
         if !gone.is_empty() {
             (self.tell)(News::Gone(gone));
         }
-        let mut new: Vec<_> = all.iter().filter(|r| !self.known.contains(&r.id)).filter_map(teams::read).collect();
+        let mut new: Vec<_> = new.iter().filter_map(teams::read).collect();
         new.sort_by_key(|m| m.time);
         self.known = now;
         let found = !new.is_empty();
@@ -181,12 +187,51 @@ impl<T: Fn(News)> Reader<T> {
         found
     }
 
-    fn remove(&self, ids: &[String]) {
-        if ids.is_empty() {
-            return;
+    /// The notifications that Windows has, and the new ones that can be from Teams. None: we may not read them.
+    fn read_all(&mut self) -> Result<Option<(Known, Vec<Raw>)>> {
+        let listener = match &self.listener {
+            Some(l) => l,
+            None => self.listener.insert(UserNotificationListener::Current()?),
+        };
+        // Without access the list can be empty instead of an error, so this comes first.
+        let mut status = listener.GetAccessStatus()?;
+        if status == UserNotificationListenerAccessStatus::Unspecified {
+            status = listener.RequestAccessAsync()?.join()?; // nobody has decided yet
         }
-        let Ok(listener) = UserNotificationListener::Current() else { return };
-        for id in ids.iter().filter(|id| self.known.contains(*id)) {
+        if status != UserNotificationListenerAccessStatus::Allowed {
+            return Ok(None);
+        }
+        let (mut all, mut new) = (Known::new(), Vec::new());
+        for n in listener.GetNotificationsAsync(NotificationKinds::Toast)?.join()? {
+            // Every question goes to another process, so what is known already isn't asked again. A notification that
+            // can't be read, for example because its app was just removed, doesn't stop the others.
+            let Ok((id, time)) = id(&n) else { continue };
+            if let Some(teams) = self.known.get(&id) {
+                all.insert(id, *teams);
+                continue;
+            }
+            let Ok((app, name)) = app_of(&n) else { continue };
+            let teams = teams::may_be(&app); // texts of other apps are never read
+            all.insert(id.clone(), teams);
+            if teams {
+                let mut texts = texts(&n).unwrap_or_default().into_iter();
+                new.push(Raw {
+                    id,
+                    app,
+                    name,
+                    title: texts.next().unwrap_or_default(),
+                    lines: texts.collect(),
+                    time: time / 10_000 - 11_644_473_600_000, // from 1601 in steps of 100 ns to 1970 in milliseconds
+                    ..Default::default()
+                });
+            }
+        }
+        Ok(Some((all, new)))
+    }
+
+    fn remove(&self, ids: &[String]) {
+        let Some(listener) = &self.listener else { return };
+        for id in ids.iter().filter(|id| self.known.get(*id) == Some(&true)) {
             if let Some(n) = id.split('-').next().and_then(|n| n.parse().ok()) {
                 let _ = listener.RemoveNotification(n);
             }
@@ -194,48 +239,27 @@ impl<T: Fn(News)> Reader<T> {
     }
 }
 
-/// All notifications that can be from Teams. None: Windows doesn't let us read them.
-fn read_all() -> Result<Option<Vec<Raw>>> {
-    let listener = UserNotificationListener::Current()?;
-    let allowed = UserNotificationListenerAccessStatus::Allowed;
-    // Without access the list can be empty instead of an error, so this comes first.
-    let mut status = listener.GetAccessStatus()?;
-    if status == UserNotificationListenerAccessStatus::Unspecified {
-        status = listener.RequestAccessAsync()?.join()?; // nobody has decided yet
-    }
-    if status != allowed {
-        return Ok(None);
-    }
-    let list = listener.GetNotificationsAsync(NotificationKinds::Toast)?.join()?;
-    // One that can't be read, for example because its app was just removed, doesn't stop the others.
-    Ok(Some(list.into_iter().filter_map(|n| read(&n).ok().flatten()).collect()))
+/// The id of a notification. Windows' own numbers start again after a restart, so the time is a part of it.
+fn id(n: &UserNotification) -> Result<(String, i64)> {
+    let time = n.CreationTime()?.UniversalTime;
+    Ok((format!("{}-{time}", n.Id()?), time))
 }
 
-fn read(n: &UserNotification) -> Result<Option<Raw>> {
+fn app_of(n: &UserNotification) -> Result<(String, String)> {
     let info = n.AppInfo()?;
-    let app = info.AppUserModelId()?.to_string();
-    if !teams::may_be(&app) {
-        return Ok(None); // texts of other apps are never read
-    }
     let name = info.DisplayInfo().and_then(|d| d.DisplayName()).map(|n| n.to_string()).unwrap_or_default();
-    let time = n.CreationTime()?.UniversalTime;
-    let mut texts = Vec::new();
+    Ok((info.AppUserModelId()?.to_string(), name))
+}
+
+fn texts(n: &UserNotification) -> Result<Vec<String>> {
     for binding in n.Notification()?.Visual()?.Bindings()? {
-        if texts.is_empty() {
-            texts = binding.GetTextElements()?.into_iter().filter_map(|t| Some(t.Text().ok()?.to_string())).collect();
+        let texts: Vec<_> =
+            binding.GetTextElements()?.into_iter().filter_map(|t| Some(t.Text().ok()?.to_string())).collect();
+        if !texts.is_empty() {
+            return Ok(texts);
         }
     }
-    let mut texts = texts.into_iter();
-    Ok(Some(Raw {
-        // The numbers start again after Windows does, so the time is a part of the id.
-        id: format!("{}-{time}", n.Id()?),
-        app,
-        name,
-        title: texts.next().unwrap_or_default(),
-        lines: texts.collect(),
-        time: time / 10_000 - 11_644_473_600_000, // from 1601 in steps of 100 ns to 1970 in milliseconds
-        ..Default::default()
-    }))
+    Ok(Vec::new())
 }
 
 /// Wakes us up when Windows writes to the notification settings.
@@ -372,7 +396,7 @@ mod tests {
             assert_eq!(all[0].text, format!("Message {i}"));
         }
         delays.sort();
-        println!("::notice::From toast to message: median {} ms, slowest {} ms, of 20", delays[10], delays[19]);
+        println!("\n::notice::From toast to message: median {} ms, slowest {} ms, of 20", delays[10], delays[19]);
         assert!(delays[19] < 500, "{delays:?}");
 
         toast(WEB_APP, &["Ben Ito", "नमस्ते 👋"]);
@@ -387,7 +411,7 @@ mod tests {
         // Windows keeps at most 20 for one app, so a burst can lose some; the last one must always come
         let start = Instant::now();
         (0..100).for_each(|i| toast(TEAMS, &["Asha Rao", &format!("Burst {i}")]));
-        let mut seen = HashSet::new();
+        let mut seen = std::collections::HashSet::new();
         while !seen.contains("Burst 99") {
             for m in arrived(&from) {
                 assert!(seen.insert(m.text), "no message comes twice");

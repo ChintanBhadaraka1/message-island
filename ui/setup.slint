@@ -1,5 +1,5 @@
 import { Theme } from "theme.slint";
-import { Button, Line, Link, Rule, Sign, Words } from "parts.slint";
+import { Button, Line, Link, Rule, Sign, Switch, Words } from "parts.slint";
 
 export struct SetupData {
     access: int, // 0 allowed, 1 denied, 2 not working, 3 not known yet
@@ -9,6 +9,8 @@ export struct SetupData {
     style-text: string,
     where-text: string,
     keys-text: string,
+    login-text: string,
+    login: bool,
 }
 
 component Step inherits Rectangle {
@@ -52,6 +54,7 @@ export component Setup inherits Rectangle {
     callback try-it;
     callback done;
     callback credit;
+    callback login;
 
     width: 432px;
     height: column.preferred-height;
@@ -83,6 +86,11 @@ export component Setup inherits Rectangle {
             number: "3";
             title: "Find it again";
             text: root.data.where-text + " " + root.data.keys-text;
+            HorizontalLayout {
+                padding-top: 7px;
+                alignment: start;
+                Switch { text: root.data.login-text; on: root.data.login; active: root.active; clicked => { root.login(); } }
+            }
         }
         Rectangle { height: 10px; }
         HorizontalLayout {

@@ -25,8 +25,8 @@ mod system;
 #[cfg(windows)]
 pub use system::wide;
 pub use system::{
-    bring_teams, config_folder, dark, minutes_today, open_page, open_permission, reduced_motion, set_starts_at_login,
-    starts_at_login,
+    bring_teams, config_folder, dark, leave, minutes_today, open_page, open_permission, reduced_motion,
+    set_starts_at_login, starts_at_login, teams_in_front,
 };
 
 /// Something that happened outside the island.
@@ -38,7 +38,7 @@ pub enum Signal {
     OpenList,
     /// Ctrl+Alt+Shift+M
     PauseOrResume,
-    /// A full-screen app opened, closed, or came to the front.
+    /// Another window came to the front, or a full-screen app opened or closed.
     Screen,
     /// The PC is awake again.
     Woke,

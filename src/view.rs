@@ -167,7 +167,7 @@ pub fn show_pill(ui: &Island, feed: &Feed, show: Show, paused: bool, trouble: bo
     });
 }
 
-pub fn show_setup(ui: &Island, access: Option<Access>, shortcuts: bool) {
+pub fn show_setup(ui: &Island, access: Option<Access>, shortcuts: bool, login: bool) {
     let (title, text, button) = match access {
         Some(Access::Allowed) => ("Reading notifications works", ALLOWED, ""),
         Some(Access::Denied) => ("Let Message Island see notifications", DENIED, BUTTON),
@@ -186,6 +186,8 @@ pub fn show_setup(ui: &Island, access: Option<Access>, shortcuts: bool) {
         access_button: button.into(),
         style_text: STYLE.into(),
         where_text: WHERE.into(),
+        login_text: LOGIN.into(),
+        login,
         keys_text: if shortcuts { KEYS } else { "" }.into(),
     });
 }
@@ -221,6 +223,9 @@ mod words {
     pub const KEYS: &str = "Ctrl+Alt+M opens the last messages.";
 }
 use words::*;
+
+/// The name of the choice to start with the system
+pub const LOGIN: &str = if cfg!(windows) { "Start with Windows" } else { "Start when I log in" };
 
 /// The menu inside the island.
 pub fn show_menu(ui: &Island, items: &[Item]) {
