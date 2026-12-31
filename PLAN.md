@@ -143,7 +143,7 @@ Take the first item that is not ticked.
 
 ### Phase 5: public
 - [x] 5.1 Landing page in `docs/` (GitHub Pages): what it is with real pictures of the app, a download for each system that picks the visitor's system first, honest limits, privacy, unofficial notice, Slint badge. Fast, works on phones, without tracking
-- [ ] 5.2 Setup guide `docs/guide.html`, step by step for each system: download, the "unknown app" warning, the permission, the Teams setting, start with the system, a table of problems and fixes, update and removal
+- [x] 5.2 Setup guide `docs/guide.html`, step by step for each system: download, the "unknown app" warning, the permission, the Teams setting, start with the system, a table of problems and fixes, update and removal
 - [ ] 5.3 `.github/workflows/release.yml`: publishes the version of Cargo.toml when `RELEASE` on main names it, only if that release doesn't exist and every build passed; adds SHA-256 sums
 - [ ] 5.4 Full review of the behaviour list above, code, privacy promises and texts; fix what is missing
 - [ ] 5.5 Release 0.9.0 as a beta, then check that every download link on the live page works
