@@ -20,9 +20,14 @@ visible() { size; [ $WIDTH -gt 0 ]; }
 until_ok() { for _ in $(seq "${2:-40}"); do size; if eval "$1"; then return 0; fi; sleep 0.1; done; return 1; }
 picture() { [ -z "$pictures" ] || import -window root "$pictures/$1.png" 2>/dev/null || true; }
 teams() { ${PYTHON:-/usr/bin/python3} "$here/notify.py" teams-for-linux "$@"; }
+move() { xdotool mousemove $(($1 - 9)) "$2"; sleep 0.1; xdotool mousemove "$1" "$2"; sleep 0.4; } # a pointer never jumps
 away() { xdotool mousemove 100 600; }
 # The window is the island and 22 pixels around it, so a card is 416 wide and a pill about 100
 openbox >/dev/null 2>&1 & sleep 1; away
+
+# Stands in for the program that opens pages, and notes what it was asked to open
+mkdir "$ISLAND_PROFILE/bin"; printf '#!/bin/sh\necho "$1" >> "%s/opened"\n' "$ISLAND_PROFILE" > "$ISLAND_PROFILE/bin/xdg-open"
+chmod +x "$ISLAND_PROFILE/bin/xdg-open"; export PATH="$ISLAND_PROFILE/bin:$PATH"
 
 "$app" & p=$!
 check 'the setup view opens on the first start' 'until_ok "[ \$HEIGHT -gt 350 ]"'
@@ -66,6 +71,21 @@ xdotool mousemove 640 400
 check 'opening the app again shows the list' 'until_ok "[ \$WIDTH = 436 ]"'
 xdotool key ctrl+alt+m
 check 'which closes again' 'until_ok "[ \$WIDTH = 0 ]"'
+
+teams 'Asha Rao' 'Click me'; until_ok '[ $WIDTH = 416 ]'; sleep 0.5
+xdotool mousemove 640 40; sleep 0.3; xdotool click 1
+check 'a click on a card opens Teams, and the card goes' 'until_ok "[ \$WIDTH = 0 ]" && grep -qx "https://teams.microsoft.com/" "$ISLAND_PROFILE/opened"'
+away; teams 'Asha Rao' 'Not now'; until_ok '[ $WIDTH = 416 ]'; sleep 0.5
+move 803 29; xdotool click 1
+check 'the cross takes a card away without opening anything' 'until_ok "[ \$WIDTH = 0 ]" && [ "$(wc -l < "$ISLAND_PROFILE/opened")" = 1 ]'
+away; xdotool key ctrl+alt+m; sleep 0.8; move 715 32; xdotool click 1; sleep 0.8
+check 'Clear all empties the list' 'size; [ $HEIGHT = 170 ]'
+away; until_ok '[ $WIDTH = 0 ]'
+for n in 1 2 3; do teams "Person $n" 'For the list'; done; xdotool key ctrl+alt+m; sleep 0.8
+check 'the list has three messages' 'size; [ $HEIGHT = 240 ]'
+move 815 68; picture row; xdotool click 1; sleep 0.8
+check 'the cross in the list takes one of them away' 'size; [ $HEIGHT = 192 ] && [ $WIDTH = 436 ]'
+away; until_ok '[ $WIDTH = 0 ]'
 
 xterm -fullscreen -e sleep 60 & x=$!; sleep 1.5
 teams 'Asha Rao' 'During a film'; sleep 1

@@ -151,6 +151,10 @@ impl Desktop {
     pub fn set_visible(&self, on: bool) {
         if self.0.visible.replace(on) != on {
             self.0.native.set_visible(on);
+            if !on {
+                // Not every system says that the pointer has left a window that went away under it.
+                self.0.window.dispatch_event(WindowEvent::PointerExited);
+            }
             self.0.window.request_redraw();
         }
     }

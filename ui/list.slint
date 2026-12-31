@@ -12,7 +12,7 @@ component Entry inherits Rectangle {
     in property <bool> active;
     callback clicked;
     callback closed;
-    private property <bool> pointed: touch.has-hover || close.touched;
+    private property <bool> pointed: touch.has-hover;
 
     height: max(48px, column.preferred-height + 14px);
     border-radius: 14px;
@@ -21,6 +21,17 @@ component Entry inherits Rectangle {
         enabled: root.active;
         mouse-cursor: pointer;
         clicked => { root.clicked(); }
+
+        // Inside the area, so the pointer is still on the row when it reaches the button
+        if root.pointed: SignButton {
+            x: parent.width - self.width - 5px;
+            y: 5px;
+            size: 24px;
+            name: "close";
+            label: "Remove from the list";
+            active: root.active;
+            clicked => { root.closed(); }
+        }
     }
     Avatar {
         x: 9px;
@@ -72,21 +83,6 @@ component Entry inherits Rectangle {
             lines: 2;
             rtl: root.data.card.rtl-text;
             color: Theme.soft;
-        }
-    }
-    close := Rectangle {
-        out property <bool> touched: button.touched;
-        x: parent.width - self.width - 5px;
-        y: 5px;
-        width: 24px;
-        height: 24px;
-        visible: root.pointed;
-        button := SignButton {
-            size: 24px;
-            name: "close";
-            label: "Remove from the list";
-            active: root.active;
-            clicked => { root.closed(); }
         }
     }
     accessible-role: list-item;

@@ -6,7 +6,7 @@ use crate::settings::Show;
 use crate::source::Access;
 use crate::source::teams::{Kind, Message};
 use crate::{CardData, Island, MenuRow, Paint, PillData, Row, SetupData, Theme, glass, paint};
-use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
+use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
 use std::time::Duration;
 
 /// How long the island takes to reach a new size. Afterwards the window can shrink to it.
@@ -27,8 +27,22 @@ pub fn connect(ui: &Island) {
     paint.on_sign(move |name, color, size| paint::sign(&name, color, size, scale()));
 }
 
-fn model<T: Clone + 'static>(list: Vec<T>) -> ModelRc<T> {
-    ModelRc::new(VecModel::from(list))
+/// Changes only the rows that are different. With a new list the interface would make every row again, and the one under
+/// the pointer would no longer know that it's pointed at.
+fn update<T: Clone + PartialEq + 'static>(old: ModelRc<T>, new: Vec<T>, set: impl FnOnce(ModelRc<T>)) {
+    let Some(rows) = old.as_any().downcast_ref::<VecModel<T>>() else {
+        return set(ModelRc::new(VecModel::from(new)));
+    };
+    while rows.row_count() > new.len() {
+        rows.remove(rows.row_count() - 1);
+    }
+    for (i, row) in new.into_iter().enumerate() {
+        match rows.row_data(i) {
+            Some(r) if r == row => {}
+            Some(_) => rows.set_row_data(i, row),
+            None => rows.push(row),
+        }
+    }
 }
 
 /// Starts a movement from its first value to its last.
@@ -151,7 +165,7 @@ pub fn show_card(ui: &Island, card: &Card, show: Show, now: i64) {
 
 pub fn show_list(ui: &Island, feed: &Feed, show: Show, now: i64) {
     let row = |e: &Entry| Row { card: data(&e.message, show, now), unread: !e.read };
-    ui.set_rows(model(feed.entries().map(row).collect()));
+    update(ui.get_rows(), feed.entries().map(row).collect(), |m| ui.set_rows(m));
     ui.set_unread(if feed.unread() > 0 { short(feed.unread()).into() } else { SharedString::new() });
 }
 
@@ -240,12 +254,28 @@ pub fn show_menu(ui: &Island, items: &[Item]) {
             row(next, label, &options[now].1)
         }
     });
-    ui.set_menu_rows(model(rows.collect()));
+    update(ui.get_menu_rows(), rows.collect(), |m| ui.set_menu_rows(m));
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn lists_change_in_place() {
+        let list = std::cell::RefCell::new(ModelRc::<i32>::default());
+        let to = |new: Vec<i32>| {
+            let old = list.borrow().clone();
+            update(old, new.clone(), |m| *list.borrow_mut() = m);
+            assert_eq!(list.borrow().iter().collect::<Vec<_>>(), new);
+        };
+        to(vec![1, 2, 3]);
+        let first = list.borrow().clone();
+        to(vec![4, 2]);
+        to(vec![]);
+        to(vec![5, 6, 7, 8]);
+        assert!(*list.borrow() == first, "it's still the same list");
+    }
 
     #[test]
     fn times_are_short() {

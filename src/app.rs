@@ -260,6 +260,8 @@ impl App {
             a.set_stage(want);
             if a.view == View::Nothing {
                 a.desktop.set_visible(false);
+                a.hovering.stop();
+                (a.hover, a.overdue) = (false, false);
             }
         });
     }

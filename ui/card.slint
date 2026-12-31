@@ -82,7 +82,7 @@ export component Card inherits Rectangle {
             text: root.data.text;
             lines: 3;
             rtl: root.data.rtl-text;
-            color: root.data.quiet ? Theme.soft : Theme.ink;
+            color: root.data.quiet ? Theme.soft : root.data.kind == 1 ? Theme.sea : Theme.ink;
             opacity: 0.25 + 0.75 * root.arrive;
         }
     }
