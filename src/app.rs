@@ -87,7 +87,7 @@ impl App {
                     self.later = false;
                 }
                 self.access = Some(access);
-                view::show_setup(&self.ui, self.access, self.settings.shortcuts);
+                self.show_setup();
                 self.show_menu();
                 self.arrange();
             }
@@ -423,8 +423,10 @@ impl App {
             Signal::Theme => self.apply_look(),
             Signal::Screen => {
                 let covered = self.desktop.full_screen();
-                if self.feed.unread() > 0 {
-                    self.source.check(); // read in Teams, perhaps
+                if self.feed.unread() > 0 && platform::teams_in_front() {
+                    // Whoever goes to Teams sees there what is new.
+                    self.feed.read_all();
+                    self.arrange();
                 }
                 if covered != self.covered {
                     self.covered = covered;
@@ -449,6 +451,10 @@ impl App {
         if let Err(e) = self.settings.save(&self.folder) {
             eprintln!("Can't save the settings: {e}");
         }
+    }
+
+    fn show_setup(&self) {
+        view::show_setup(&self.ui, self.access, self.settings.shortcuts, platform::starts_at_login());
     }
 
     /// Takes over the theme and the wish for less movement.
@@ -502,10 +508,9 @@ impl App {
         items.push(tick(menu::PRIVATE, "Keep out of screenshots and screen sharing", s.private));
         #[cfg(windows)]
         items.push(tick(menu::TIDY, "Remove Teams’ own notification after showing it", s.tidy));
-        let login = if cfg!(windows) { "Start with Windows" } else { "Start when I log in" };
         items.extend([
             tick(menu::KEYS, "Shortcuts", s.shortcuts),
-            tick(menu::LOGIN, login, platform::starts_at_login()),
+            tick(menu::LOGIN, view::LOGIN, platform::starts_at_login()),
             Item::Line,
             entry(menu::TRY, "Show a sample message", ""),
             entry(menu::SETUP, "Setup help", ""),
@@ -541,9 +546,12 @@ impl App {
             menu::KEYS => {
                 self.settings.shortcuts = !self.settings.shortcuts;
                 self.desktop.set_shortcuts(self.settings.shortcuts);
-                view::show_setup(&self.ui, self.access, self.settings.shortcuts);
+                self.show_setup();
             }
-            menu::LOGIN => platform::set_starts_at_login(!platform::starts_at_login()),
+            menu::LOGIN => {
+                platform::set_starts_at_login(!platform::starts_at_login());
+                self.show_setup();
+            }
             menu::TRY => return self.try_it(),
             menu::SETUP => (self.setup, self.list) = (true, None),
             menu::GUIDE => platform::open_page("https://chintanbhadaraka1.github.io/message-island/guide.html"),
@@ -716,6 +724,7 @@ pub fn run(options: Options) -> crate::Outcome {
             a.arrange();
         });
     });
+    ui.on_login(|| with(|a| a.chosen(menu::LOGIN)));
     ui.on_try_it(|| with(App::try_it));
     ui.on_done(|| {
         with(|a| {
@@ -760,7 +769,7 @@ pub fn run(options: Options) -> crate::Outcome {
         a.desktop.set_private(a.settings.private);
         a.desktop.set_shortcuts(a.settings.shortcuts);
         a.covered = a.desktop.full_screen();
-        view::show_setup(&a.ui, a.access, a.settings.shortcuts);
+        a.show_setup();
         a.desktop.set_tray();
         a.keep_pause();
         a.show_menu();
@@ -769,8 +778,13 @@ pub fn run(options: Options) -> crate::Outcome {
             play_demo(0);
         }
     });
-    slint::run_event_loop_until_quit()?;
+    let trace = |t: &str| { let _ = std::fs::write(settings::folder().join(format!("trace-{t}")), t); };
+    trace("start");
+    let r = slint::run_event_loop_until_quit();
+    trace(&format!("loop-ended-{}", r.is_ok()));
     APP.set(None);
+    trace("app-dropped");
+    platform::leave();
     Ok(())
 }
 

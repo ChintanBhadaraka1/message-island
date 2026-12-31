@@ -75,6 +75,7 @@ export component Island inherits Window {
     callback try-it;
     callback done;
     callback credit;
+    callback login;
 
     // The size that the island is going to, and the one it has now
     out property <length> want-w: view == View.nothing ? 64px : view == View.pill ? pill-view.width : view == View.card ? card-view.width : view == View.list ? list-view.width : view == View.setup ? setup-view.width : view == View.permission ? permission-view.width : menu-view.width;
@@ -169,6 +170,7 @@ export component Island inherits Window {
                     try-it => { root.try-it(); }
                     done => { root.done(); }
                     credit => { root.credit(); }
+                    login => { root.login(); }
                 }
             }
             Layer {
