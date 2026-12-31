@@ -104,7 +104,7 @@ pub fn take(shot: &Shot) -> Outcome {
         "denied" | "permission" => Access::Denied,
         _ => Access::Allowed,
     };
-    view::show_setup(&ui, Some(access), true);
+    view::show_setup(&ui, Some(access), true, true);
     if view == "menu" {
         let tick = |id, label: &str, on| Item::Tick { id, label: label.into(), on };
         let entry = |id, label: &str| Item::Entry { id, label: label.into(), keys: "" };
