@@ -22,6 +22,8 @@ mod system;
 #[path = "windows.rs"]
 mod system;
 
+#[cfg(windows)]
+pub use system::wide;
 pub use system::{
     accent, bring_teams, config_folder, dark, minutes_today, open_page, open_permission, reduced_motion,
     set_starts_at_login, starts_at_login,

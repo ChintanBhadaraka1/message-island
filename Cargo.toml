@@ -18,6 +18,12 @@ zbus = { version = "5", default-features = false, features = ["async-io", "block
 x11rb = { version = "0.13", default-features = false, features = ["shape", "randr", "resource_manager"] }
 
 [target.'cfg(windows)'.dependencies]
+windows = { version = "0.62", default-features = false, features = [
+  "ApplicationModel",
+  "Foundation_Collections",
+  "UI_Notifications",
+  "UI_Notifications_Management",
+] }
 windows-sys = { version = "0.61", features = [
   "Win32_Foundation",
   "Win32_Security",
@@ -44,6 +50,10 @@ objc2-core-foundation = "0.3"
 objc2-core-graphics = "0.3"
 objc2-foundation = "0.3"
 objc2-quartz-core = "0.3"
+
+# The tests send made-up toasts.
+[target.'cfg(windows)'.dev-dependencies]
+windows = { version = "0.62", default-features = false, features = ["Data_Xml_Dom"] }
 
 [build-dependencies]
 slint-build = { version = "=1.19.1", default-features = false, features = ["compat-1-18"] }

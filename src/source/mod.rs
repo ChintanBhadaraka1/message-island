@@ -13,7 +13,7 @@ mod system;
 #[path = "windows.rs"]
 mod system;
 
-#[cfg(target_os = "linux")]
+#[cfg(any(windows, target_os = "linux"))]
 pub use system::Source;
 use teams::Message;
 
