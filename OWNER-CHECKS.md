@@ -13,9 +13,10 @@ The cloud may not open the live page or GitHub's file servers. GitHub reports th
 
 ## Windows, with real Teams
 
-- [ ] A chat message in Teams shows up in the island. (If not: in Teams, open Settings > Notifications. If it offers a style, choose Windows. Then look whether Windows itself shows the message.)
+- [ ] **With version 0.10.0: a chat message in Teams shows up in the island.** (0.9.0 could not see the banners of today's Teams app.)
+- [ ] If it doesn't: wait for a banner of Teams, then right-click the island's icon and choose "Nothing shows up? Make a report". Send the text that opens. All names and messages in it are blanked out.
 - [ ] The sender is on the first line and the message below it. In a group chat or channel, its name is in green between the two. **This is the most important check: nobody has published what Teams' notifications look like, so please write down what looks wrong** (without private text).
-- [ ] It comes at about the same moment as the notification of Windows.
+- [ ] It comes at about the same moment as Teams' own banner.
 
 - [ ] Its icon (a white bubble on sea green) is next to the clock, maybe behind the small arrow. A click opens the last messages, a right click opens the menu.
 - [ ] The text is sharp and nothing is cut off, also at 125% or 150% scaling, in the dark and in the light theme.
@@ -27,7 +28,7 @@ The cloud may not open the live page or GitHub's file servers. GitHub reports th
 - [ ] After the PC was asleep or locked, new messages come again.
 - [ ] A Teams call shows up as a call, if Teams gives Windows a notification for it at all.
 
-## Only chosen people and groups (branch `claude/chosen-people`)
+## Only chosen people and groups
 
 - [ ] Point at a message in the list and click the star. In a private chat it chooses the person, in a group the group.
 - [ ] Click the star at the top of the list. Ask a chosen and another person to write: only the chosen one shows up.

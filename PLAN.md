@@ -102,6 +102,17 @@ Measure, and write real numbers with the machine they were measured on. Never pu
 - **The listener does not hand over the website of a browser notification.** Teams in a plain browser tab can't be told apart from other
   websites on Windows, so it is not shown. Teams installed as an app from Edge or Chrome has its own app id.
 
+### Teams draws its own banners on Windows (item 6.2, found on the owner's laptop on 1 Jan 2027)
+
+- Version 0.9.0 showed nothing with the real Teams app. Today's app no longer uses Windows' notifications: Microsoft's help has a setting for
+  the corner of the screen and none for a "Windows" style, and a moderator of Microsoft's forum wrote in 2024 that this style was removed. The
+  README of github.com/luanmbrito/teams-notify says the same and names the window, `TeamsWebView`. Only public descriptions were used, no code.
+- `src/source/teams_window.rs` waits for a window of that class (or of ms-teams.exe) that is shown, on top of others, small, and without a `|` in
+  its title, and reads it through UI Automation. `popup.rs` finds the message by what is text and where it stands. Nobody has published how
+  the real banner is built, so this was only tried with a banner made for the test (`test/teams`, a real WebView2 window).
+- The menu can write a report of Teams' windows and the last banners with all texts blanked out, to adjust this to the real ones.
+- The page inside only becomes readable when somebody asks for it, so the first banner takes longer. The toast way stays for the web app.
+
 ### What macOS does (item 2.3, tried on GitHub's Macs on 31 Dec 2026)
 
 - GitHub's Macs give the Accessibility permission but have Notification Center turned off. `test/mac-center.sh` starts it, and the ignored
@@ -149,7 +160,9 @@ Take the first item that is not ticked.
 - [x] 5.5 Release 0.9.0 as a beta, then check that every download link on the live page works (released on 31 Dec 2026; all six links lead to their files and the checksums match, but the cloud may not open the live page itself, so that is in OWNER-CHECKS.md)
 
 ### Phase 6: wishes of the owner
-- [x] 6.1 Only chosen people and groups: a star in the list, a file with names, and a switch (branch `claude/chosen-people`, not released yet)
+- [x] 6.1 Only chosen people and groups: a star in the list, a file with names, and a switch
+- [x] 6.2 Windows: read the banner that the Teams app draws itself, and a report for the case that it doesn't work
+- [ ] 6.3 Release 0.10.0 as a beta and link its files
 
 ## Assumptions
 

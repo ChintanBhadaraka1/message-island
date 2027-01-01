@@ -54,6 +54,8 @@ pub struct Diary {
     read: usize,
     unreadable: usize,
     trouble: String,
+    /// For the last banners: when each look at it began and how long it took, in milliseconds
+    looks: VecDeque<String>,
 }
 
 impl Diary {
@@ -68,11 +70,12 @@ impl Diary {
     pub fn text(&self) -> String {
         let join = |l: &VecDeque<String>| l.iter().cloned().collect::<Vec<_>>().join("\n");
         format!(
-            "Banners of the Teams app: {} messages read, {} banners without a text\n{}\nWindows of Teams:\n{}\n\nLast banners:\n{}\n",
+            "Banners of the Teams app: {} messages read, {} banners without a text\n{}\nWindows of Teams:\n{}\n\nLooks at the last banners (when, how long, texts found):\n{}\n\nLast banners:\n{}\n",
             self.read,
             self.unreadable,
             self.trouble,
             join(&self.windows),
+            join(&self.looks),
             join(&self.banners)
         )
     }
@@ -100,6 +103,7 @@ struct Banner {
     /// Calls in it, which end when it goes
     calls: Vec<String>,
     found: bool,
+    looks: String,
     closed: Option<Instant>,
 }
 
@@ -182,7 +186,16 @@ impl<T: Fn(News)> Watcher<T> {
             return false;
         }
         let (shown, calls) = (Shown::default(), Vec::new());
-        self.banners.push(Banner { window, shown, since: now, next: now, calls, found: false, closed: None });
+        self.banners.push(Banner {
+            window,
+            shown,
+            since: now,
+            next: now,
+            calls,
+            found: false,
+            looks: String::new(),
+            closed: None,
+        });
         true
     }
 
@@ -242,6 +255,7 @@ impl<T: Fn(News)> Watcher<T> {
                 }
             },
         };
+        let began = Instant::now();
         let root = match reader.read(b.window) {
             Ok(root) => root,
             Err(e) => {
@@ -250,6 +264,10 @@ impl<T: Fn(News)> Watcher<T> {
             }
         };
         let said = popup::read(&root);
+        if !b.found {
+            let (from, long) = ((began - b.since).as_millis(), began.elapsed().as_millis());
+            b.looks += &format!("{from}+{long}:{} ", said.len());
+        }
         let shape = popup::describe(&root);
         let old = b.since.elapsed() > Duration::from_secs(2); // by then it has all that it will have
         if !said.is_empty() || old && !b.found {
@@ -257,7 +275,11 @@ impl<T: Fn(News)> Watcher<T> {
         }
         let at = start.elapsed().as_millis() as i64;
         let (new, again) = b.shown.look(said, at, &mut self.next);
-        b.found |= b.shown.numbers().next().is_some();
+        if !b.found && b.shown.numbers().next().is_some() {
+            b.found = true;
+            let looks = std::mem::take(&mut b.looks);
+            with(&self.diary, |d| Diary::note(&mut d.looks, looks, 6));
+        }
         let time = now();
         let messages: Vec<_> = new
             .into_iter()

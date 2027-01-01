@@ -15,11 +15,12 @@ This is a beta. It was tested with made-up notifications on clean computers, and
 
 ## How it works
 
-It reads the notifications that Teams gives to the system. What Teams doesn't show as a notification can't appear: muted chats, Do Not Disturb, the chat that is open in front of you.
+It reads the notifications that Teams gives to the system, and on Windows the banner that the Teams app draws itself. What Teams doesn't announce can't appear: muted chats, Do Not Disturb, the chat that is open in front of you.
 
 | | How it learns about a message |
 |---|---|
-| Windows | `UserNotificationListener`, woken up by the time that Windows notes for each app's last notification. No reading every few seconds |
+| Windows, Teams app | Windows tells when a small window of Teams appears. Its text is read through UI Automation, as a screen reader does, without a click and without taking the keyboard |
+| Windows, Teams from Edge or Chrome | `UserNotificationListener`, woken up by the time that Windows notes for each app's last notification. No reading every few seconds |
 | Linux | A listening connection to the session bus. The desktop's own notifications work as before |
 | macOS | The Accessibility interface tells about changes in Notification Center's window. The notification database is never read |
 
