@@ -74,7 +74,9 @@ fn main() {
                     DispatchMessageW(&m);
                 }
             }
-            std::thread::sleep(Duration::from_millis(4));
+            let left = until.saturating_duration_since(Instant::now()).as_millis() as u32 + 1;
+            // SAFETY: waits for the next message, as every app does.
+            unsafe { MsgWaitForMultipleObjectsEx(0, std::ptr::null(), left, QS_ALLINPUT, MWMO_INPUTAVAILABLE) };
         }
     };
     pump(Duration::from_millis(2500)); // the page is ready before it is shown, as in Teams
