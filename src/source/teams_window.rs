@@ -161,7 +161,8 @@ impl<T: Fn(News)> Watcher<T> {
             self.follow(look.process);
         }
         let why = look.why_not();
-        if event != EVENT_OBJECT_LOCATIONCHANGE || why.is_none() {
+        let worth = look.visible || look.class.starts_with(CLASS);
+        if worth && (event != EVENT_OBJECT_LOCATIONCHANGE || why.is_none()) {
             let line = format!("{} -> {}", look.line(), why.unwrap_or("a banner"));
             with(&self.diary, |d| Diary::note(&mut d.windows, line, 24));
         }

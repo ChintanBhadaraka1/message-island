@@ -210,6 +210,7 @@ pub fn show_setup(ui: &Island, access: Option<Access>, key: &str, login: bool) {
         access_title: title.into(),
         access_text: text.into(),
         access_button: button.into(),
+        style_title: STYLE_TITLE.into(),
         style_text: STYLE.into(),
         where_text: WHERE.into(),
         login_text: LOGIN.into(),
@@ -222,10 +223,10 @@ const ALLOWED: &str =
     "It only keeps those from Teams. They stay in this computer’s memory and are never saved or sent.";
 #[cfg(windows)]
 mod words {
-    pub const DENIED: &str = "In Windows’ settings, turn on Notification access, and below it the switch for desktop apps. This page then goes on by itself.";
+    pub const DENIED: &str = "The Teams app works without this. For Teams from Edge or Chrome, turn on Notification access in Windows’ settings, and below it the switch for desktop apps.";
     pub const BUTTON: &str = "Open Windows’ settings";
     pub const BROKEN: &str = "Windows doesn’t answer. The app keeps trying. If this stays, restart the computer.";
-    pub const STYLE: &str = "In Teams, open Settings > Notifications. If it offers a style, choose Windows and not Teams built-in. In Windows, notifications for Teams must be on.";
+    pub const STYLE: &str = "In Teams, open Settings > Notifications and activity, and keep the banners on. The island reads the small banner that Teams shows in a corner.";
     pub const WHERE: &str =
         "The island comes when a message arrives. Its icon is next to the clock, maybe behind the small arrow.";
 }
@@ -247,6 +248,9 @@ mod words {
     pub const WHERE: &str = "The island comes when a message arrives. A right click on it opens the menu.";
 }
 use words::*;
+
+const STYLE_TITLE: &str =
+    if cfg!(windows) { "Keep Teams’ banners on" } else { "Let Teams use the system’s notifications" };
 
 /// The name of the choice to start with the system
 pub const LOGIN: &str = if cfg!(windows) { "Start with Windows" } else { "Start when I log in" };

@@ -11,6 +11,7 @@ pub mod kind {
     pub const LIST_ITEM: i32 = 50007;
     pub const MENU_ITEM: i32 = 50011;
     pub const TEXT: i32 = 50020;
+    pub const DOCUMENT: i32 = 50030;
     pub const SPLIT_BUTTON: i32 = 50031;
     pub const TITLE_BAR: i32 = 50037;
 }
@@ -53,10 +54,17 @@ pub struct Said {
 
 /// The messages in a banner, from top to bottom. Most have one.
 pub fn read(root: &Node) -> Vec<Said> {
+    // The parts around the page have names as well, such as its address.
+    let page = document(root);
+    let root = page.unwrap_or(root);
     let mut items = Vec::new();
     find_items(root, &mut items);
-    let several: Vec<Said> = items.iter().filter_map(|i| said(i)).collect();
-    if items.len() > 1 && !several.is_empty() { several } else { said(root).into_iter().collect() }
+    let several: Vec<Said> = items.iter().filter_map(|i| said(i, false)).collect();
+    if items.len() > 1 && !several.is_empty() { several } else { said(root, page.is_some()).into_iter().collect() }
+}
+
+fn document(node: &Node) -> Option<&Node> {
+    if node.kind == kind::DOCUMENT { Some(node) } else { node.children.iter().find_map(document) }
 }
 
 fn find_items<'a>(node: &'a Node, items: &mut Vec<&'a Node>) {
@@ -66,7 +74,7 @@ fn find_items<'a>(node: &'a Node, items: &mut Vec<&'a Node>) {
     node.children.iter().for_each(|c| find_items(c, items));
 }
 
-fn said(node: &Node) -> Option<Said> {
+fn said(node: &Node, names_count: bool) -> Option<Said> {
     let mut pieces = Vec::new();
     collect(node, false, &mut pieces);
     let mut rows = rows(pieces);
@@ -79,9 +87,10 @@ fn said(node: &Node) -> Option<Said> {
         rows = self::rows(pieces);
     }
     if rows.is_empty() {
-        // Or its text is only in the name of a part around it
-        let name = longest_name(node);
-        return (!name.is_empty()).then(|| Said { title: String::new(), lines: vec![name] });
+        // Or its text is only in the name of a part of the page
+        let names = node.children.iter().map(longest_name);
+        let name = names.max_by_key(|n| n.chars().count()).unwrap_or_default();
+        return (names_count && !name.is_empty()).then(|| Said { title: String::new(), lines: vec![name] });
     }
     let title = rows.remove(0);
     Some(Said { title, lines: rows })
@@ -282,7 +291,7 @@ pub fn blank(text: &str) -> String {
     };
     let mut out: String = text.chars().take(60).map(hide).collect();
     if text.chars().count() > 60 {
-        out.push('…');
+        out.push_str("...");
     }
     out
 }
@@ -319,7 +328,7 @@ mod tests {
     use super::*;
 
     const GROUP: i32 = 50026;
-    const DOCUMENT: i32 = 50030;
+    use kind::DOCUMENT;
 
     fn part(kind: i32, name: &str, area: [i32; 4], children: Vec<Node>) -> Node {
         Node { kind, name: name.into(), area, children, ..Default::default() }
@@ -424,6 +433,12 @@ mod tests {
 
     #[test]
     fn an_empty_or_odd_window_says_nothing() {
+        // While the page is loading, only its address is there
+        let all = [0, 0, 360, 130];
+        let address = "https://teams.microsoft.com/v2/notification with a name";
+        let frame = |inside| part(50033, "Microsoft Teams", all, vec![part(50033, address, all, inside)]);
+        assert!(read(&frame(vec![])).is_empty());
+        assert!(read(&frame(vec![part(DOCUMENT, address, all, vec![])])).is_empty());
         assert!(read(&Node::default()).is_empty());
         assert!(read(&banner(vec![button("Close", 330)])).is_empty());
         let turned = part(kind::TEXT, "x", [i32::MAX / 2, 50, 0, 0], vec![]);

@@ -1,7 +1,9 @@
 //! Stands in for the Teams app in the tests: a window with the class and the program name that Teams has, and a web page
 //! with a made-up banner in it, as Teams draws its own. What is inside the real banner isn't known, so this can only show
 //! that such a window is noticed and read.
-//! Usage: ms-teams <title> <width> <height> <top or normal> <milliseconds on the screen> <file.html>
+//! Usage: ms-teams <title> <width> <height> <top, twice or normal> <milliseconds on the screen> <file.html>
+
+#![cfg_attr(windows, windows_subsystem = "windows")]
 
 #[cfg(windows)]
 fn main() {
@@ -26,7 +28,7 @@ fn main() {
     let (width, height): (i32, i32) = (width.parse().unwrap(), height.parse().unwrap());
     let wide = |s: &str| s.encode_utf16().chain([0]).collect::<Vec<u16>>();
     let class = wide("TeamsWebView");
-    let banner = top == "top";
+    let banner = top != "normal";
     // SAFETY: a plain window of our own.
     let window = unsafe {
         let instance = GetModuleHandleW(std::ptr::null());
@@ -76,11 +78,19 @@ fn main() {
         }
     };
     pump(Duration::from_millis(2500)); // the page is ready before it is shown, as in Teams
-    // SAFETY: our own window.
-    unsafe { ShowWindow(window, if banner { SW_SHOWNOACTIVATE } else { SW_SHOW }) };
-    println!("{}", SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_millis());
-    std::io::stdout().flush().unwrap();
-    pump(Duration::from_millis(stay.parse().unwrap()));
+    for again in [false, true] {
+        if again && top != "twice" {
+            break;
+        }
+        // SAFETY: our own window.
+        unsafe { ShowWindow(window, if banner { SW_SHOWNOACTIVATE } else { SW_SHOW }) };
+        println!("{}", SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_millis());
+        std::io::stdout().flush().unwrap();
+        pump(Duration::from_millis(stay.parse().unwrap()));
+        // SAFETY: as above.
+        unsafe { ShowWindow(window, SW_HIDE) };
+        pump(Duration::from_millis(if top == "twice" { 4000 } else { 0 }));
+    }
 }
 
 #[cfg(not(windows))]

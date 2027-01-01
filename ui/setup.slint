@@ -6,6 +6,7 @@ export struct SetupData {
     access-title: string,
     access-text: string,
     access-button: string, // empty when there is nothing to open
+    style-title: string,
     style-text: string,
     where-text: string,
     keys-text: string,
@@ -79,7 +80,7 @@ export component Setup inherits Rectangle {
         }
         Step {
             number: "2";
-            title: "Let Teams use the system’s notifications";
+            title: root.data.style-title;
             text: root.data.style-text;
         }
         Step {

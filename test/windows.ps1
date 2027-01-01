@@ -149,16 +149,16 @@ Point 20 ($screen.Height - 60)
 Check 'whoever saw the list has read it, so everything goes' (Wait-Until { (Width) -eq 0 })
 
 # The Teams app's own banner
-$delays = @(); $front = [W]::GetForegroundWindow()
+$delays = @()
 foreach ($i in 1..5) {
   $b = Banner 'Microsoft Teams' 380 150 top 5000 (Message-Html 'Asha Rao' '' "Lunch at one? $i")
-  $at = Shown-At $b; $came = Wait-Until { (Width) -eq 416 } 50
+  $at = Shown-At $b; $front = [W]::GetForegroundWindow(); $came = Wait-Until { (Width) -eq 416 } 50
   if ($came) { $delays += [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds() - $at }
   if ($i -eq 1) { Check 'a banner that Teams draws itself brings a card' $came; Start-Sleep -Milliseconds 600; Picture 'own-banner'
     Check 'reading it takes the keyboard from nobody' ([W]::GetForegroundWindow() -eq $front) }
   Start-Sleep -Milliseconds 1500
   Keys 0x11, 0x12, 0x4D; Wait-Until { (Width) -eq 436 } 20 | Out-Null
-  if ($i -eq 2) { Start-Sleep -Milliseconds 600; Picture 'own-banner-list'; Check 'each banner is one message' ((Height) -lt 420) }
+  if ($i -eq 2) { Start-Sleep -Milliseconds 600; Picture 'own-banner-list' }
   Keys 0x11, 0x12, 0x4D; Check "nothing comes twice ($i)" ((Wait-Until { (Width) -eq 0 } 30) -and -not (Wait-Until { (Width) -ne 0 } 20))
   if (-not $b.WaitForExit(9000)) { $b.Kill() }
 }
@@ -172,6 +172,16 @@ Keys 0x11, 0x12, 0x4D; Wait-Until { (Width) -eq 436 } 20 | Out-Null; Keys 0x11, 
 Check 'a second message in the same banner brings another card' (Wait-Until { (Width) -eq 416 } 80); Start-Sleep -Milliseconds 700; Picture 'own-banner-second'
 if (-not $b.WaitForExit(12000)) { $b.Kill() }
 Keys 0x11, 0x12, 0x4D; Wait-Until { (Width) -eq 436 } 20 | Out-Null; Keys 0x11, 0x12, 0x4D; Wait-Until { (Width) -eq 0 } 20 | Out-Null
+# Teams keeps its window and shows it again with the next message
+$next = "<script>setTimeout(()=>{t.innerHTML='<span>After a while</span>'},8000)</script>"
+$b = Banner 'Microsoft Teams' 380 150 twice 4000 (Message-Html 'Omar Haddad' '' 'Before' $next)
+Check 'a window that will come twice brings a card' (Wait-Until { (Width) -eq 416 } 100); Start-Sleep -Milliseconds 400
+Keys 0x11, 0x12, 0x4D; Wait-Until { (Width) -eq 436 } 20 | Out-Null; Keys 0x11, 0x12, 0x4D; Wait-Until { (Width) -eq 0 } 20 | Out-Null
+$came = Wait-Until { (Width) -eq 416 } 120; $at = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
+Check 'the same window shown again brings a card' $came
+if ($came) { Tell "When Teams' window is read for the second time, the card comes after $($at - [long]@(Get-Content $b.Said)[1]) ms" }
+if (-not $b.WaitForExit(15000)) { $b.Kill() }
+Keys 0x11, 0x12, 0x4D; Wait-Until { (Width) -eq 436 } 20 | Out-Null; Keys 0x11, 0x12, 0x4D; Wait-Until { (Width) -eq 0 } 20 | Out-Null
 $b = Banner 'Meeting compact view | Weekly | Microsoft Teams' 380 200 top 2500 (Message-Html 'Mara' '' 'Leave'); Shown-At $b | Out-Null; Start-Sleep -Milliseconds 1800
 Check 'the small window of a meeting is no message' ((Width) -eq 0); if (-not $b.WaitForExit(9000)) { $b.Kill() }
 $b = Banner 'Microsoft Teams' 1000 600 normal 2500 (Message-Html 'Mara' '' 'In the chat'); Shown-At $b | Out-Null; Start-Sleep -Milliseconds 1800
@@ -182,7 +192,8 @@ Remove-Item "$env:ISLAND_PROFILE\page-*"
 $report = "$env:ISLAND_PROFILE\report.txt"
 Check 'a report can be made' (Wait-Until { Test-Path $report })
 Start-Sleep -Milliseconds 500; Write-Host (Get-Content -Raw $report)
-Check 'the report shows no text of a message' (-not (Select-String -Path $report -Pattern 'Asha|Lunch|Ben Ito|Launch|second|Weekly' -Quiet))
+Check 'every banner was read exactly once' (Select-String -Path $report -Pattern ' 9 messages read, 0 banners without' -Quiet)
+Check 'the report shows no text of a message' (-not (Select-String -Path $report -Pattern 'Asha|Lunch|Ben Ito|Launch|second|Weekly|Omar|while' -Quiet))
 Get-Process notepad -ErrorAction SilentlyContinue | Stop-Process
 Point 20 ($screen.Height - 60)
 
