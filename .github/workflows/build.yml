@@ -50,7 +50,10 @@ jobs:
       - name: Try it on this PC
         if: matrix.name == 'windows'
         shell: powershell
-        run: ./test/windows.ps1 target/${{ matrix.target }}/release/${{ matrix.file }} out/pictures
+        run: |
+          cargo build --locked --manifest-path test/teams/Cargo.toml
+          if ($LASTEXITCODE) { exit 1 }
+          ./test/windows.ps1 target/${{ matrix.target }}/release/${{ matrix.file }} out/pictures test/teams/target/debug/ms-teams.exe
       - name: Linux files
         if: matrix.name == 'linux'
         run: |

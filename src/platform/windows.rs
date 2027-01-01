@@ -37,6 +37,8 @@ const AGAIN: u32 = WM_APP + 4;
 const BAR: u32 = WM_APP + 5;
 /// Test runs only: save the window's own picture, because the island is left out of screenshots.
 const PICTURE: u32 = WM_APP + 6;
+/// Test runs only: choose an entry of the menu by its number.
+const CHOOSE: u32 = WM_APP + 7;
 const CLASS: &str = "MessageIslandWindow";
 const KEY_LIST: i32 = 1;
 const KEY_PAUSE: i32 = 2;
@@ -564,6 +566,7 @@ impl Native {
             AGAIN => desktop.signal(Signal::OpenedAgain),
             BAR if w as u32 == ABN_FULLSCREENAPP => desktop.signal(Signal::Screen),
             BAR => {}
+            CHOOSE if std::env::var_os("ISLAND_PROFILE").is_some() => desktop.signal(Signal::Menu(w as u32)),
             PICTURE => self.save_picture(),
             TRAY if l as u32 == WM_LBUTTONUP => desktop.signal(Signal::OpenList),
             TRAY if l as u32 == WM_RBUTTONUP => self.open_menu(),
@@ -774,7 +777,7 @@ fn is_teams(program: &str) -> bool {
 fn is_teams_page(program: &str, title: &str) -> bool {
     title.contains("Microsoft Teams") && ["msedge.exe", "chrome.exe", "firefox.exe"].contains(&program)
 }
-fn title_of(hwnd: HWND) -> String {
+pub fn title_of(hwnd: HWND) -> String {
     let mut text = [0u16; 512];
     // SAFETY: the buffer has the size that Windows is told.
     let length = unsafe { GetWindowTextW(hwnd, text.as_mut_ptr(), text.len() as i32) }.max(0) as usize;
@@ -812,7 +815,7 @@ unsafe extern "system" fn look_at(hwnd: HWND, found: LPARAM) -> windows_sys::cor
 }
 
 /// The file name of the program that a window belongs to, in small letters.
-fn program_of(hwnd: HWND) -> String {
+pub fn program_of(hwnd: HWND) -> String {
     let mut path = [0u16; 1024];
     let mut length = path.len() as u32;
     // SAFETY: the handle is closed again; the buffer has the size that Windows is told.

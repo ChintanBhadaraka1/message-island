@@ -1,10 +1,10 @@
 # Runs the real program on a clean Windows PC, sends it real (made-up) toasts, and checks what can be checked without a
 # person. GitHub runs this with Windows PowerShell 5.1, which can send toasts itself.
-# Usage: test/windows.ps1 <program.exe> <folder for pictures>
-param([Parameter(Mandatory)][string]$App, [Parameter(Mandatory)][string]$Pictures)
+# Usage: test/windows.ps1 <program.exe> <folder for pictures> <test/teams's program>
+param([Parameter(Mandatory)][string]$App, [Parameter(Mandatory)][string]$Pictures, [Parameter(Mandatory)][string]$FakeTeams)
 $ErrorActionPreference = 'Stop'
 if (-not $env:CI) { throw 'This moves the pointer and changes settings, so it only runs on GitHub.' }
-$App = Resolve-Path $App
+$App = Resolve-Path $App; $FakeTeams = Resolve-Path $FakeTeams
 New-Item -ItemType Directory -Force $Pictures | Out-Null
 $env:ISLAND_PROFILE = Join-Path ([IO.Path]::GetTempPath()) "island-$PID"
 New-Item -ItemType Directory -Force $env:ISLAND_PROFILE | Out-Null
@@ -65,6 +65,19 @@ function Toast($app, $texts) {
   $xml = New-Object Windows.Data.Xml.Dom.XmlDocument
   $xml.LoadXml("<toast><visual><binding template='ToastGeneric'>$(($texts | ForEach-Object { "<text>$_</text>" }) -join '')</binding></visual></toast>")
   [Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier($app).Show((New-Object Windows.UI.Notifications.ToastNotification $xml))
+}
+
+# A banner as the Teams app draws it itself, in its own window. Windows knows nothing of it.
+function Banner($title, $width, $height, $kind, $stay, $html) {
+  $file = Join-Path $env:ISLAND_PROFILE "page-$([guid]::NewGuid()).html"; $out = "$file.txt"
+  "<!doctype html><meta charset=utf-8><style>body{margin:0;font:14px Segoe UI;background:#fff}.row{display:flex;gap:8px}</style>$html" | Set-Content -Encoding utf8 $file
+  $q = Start-Process $FakeTeams -PassThru -RedirectStandardOutput $out -ArgumentList "`"$title`"", $width, $height, $kind, $stay, "`"$file`""
+  $q | Add-Member Said $out -PassThru
+}
+function Shown-At($b) { if (Wait-Until { (Test-Path $b.Said) -and (Get-Item $b.Said).Length -gt 0 } 200) { [long](Get-Content $b.Said -TotalCount 1) } else { 0 } }
+function Message-Html($who, $place, $text, $more) {
+  $line = if ($place) { "<div class=row><span>$place</span></div>" } else { '' }
+  "<div role=alertdialog aria-label='Notification'><div class=row><img alt='Profile picture of $who' width=32 height=32><div style='flex:1'><div class=row><span style='flex:1'><b>$who</b></span><span>now</span><button>Close</button></div>$line<div id=t><span>$text</span></div></div></div><input placeholder='Type a quick reply'><button>Send</button></div>$more"
 }
 
 $screen = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
@@ -134,6 +147,44 @@ Start-Sleep -Milliseconds 300; Keys @(0x1B)
 Check 'Escape closes it' (Wait-Until { -not (Menu-Open) })
 Point 20 ($screen.Height - 60)
 Check 'whoever saw the list has read it, so everything goes' (Wait-Until { (Width) -eq 0 })
+
+# The Teams app's own banner
+$delays = @(); $front = [W]::GetForegroundWindow()
+foreach ($i in 1..5) {
+  $b = Banner 'Microsoft Teams' 380 150 top 5000 (Message-Html 'Asha Rao' '' "Lunch at one? $i")
+  $at = Shown-At $b; $came = Wait-Until { (Width) -eq 416 } 50
+  if ($came) { $delays += [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds() - $at }
+  if ($i -eq 1) { Check 'a banner that Teams draws itself brings a card' $came; Start-Sleep -Milliseconds 600; Picture 'own-banner'
+    Check 'reading it takes the keyboard from nobody' ([W]::GetForegroundWindow() -eq $front) }
+  Start-Sleep -Milliseconds 1500
+  Keys 0x11, 0x12, 0x4D; Wait-Until { (Width) -eq 436 } 20 | Out-Null
+  if ($i -eq 2) { Start-Sleep -Milliseconds 600; Picture 'own-banner-list'; Check 'each banner is one message' ((Height) -lt 420) }
+  Keys 0x11, 0x12, 0x4D; Check "nothing comes twice ($i)" ((Wait-Until { (Width) -eq 0 } 30) -and -not (Wait-Until { (Width) -ne 0 } 20))
+  if (-not $b.WaitForExit(9000)) { $b.Kill() }
+}
+$delays = @($delays | Sort-Object)
+if ($delays.Count) { Tell "From Teams' own banner to the card on the screen: median $($delays[[int][Math]::Floor($delays.Count / 2)]) ms, slowest $($delays[-1]) ms, of $($delays.Count)" }
+Check 'all five banners were read' ($delays.Count -eq 5)
+$later = "<script>setTimeout(()=>{t.innerHTML='<span>And a second one</span>'},6500)</script>"
+$b = Banner 'Microsoft Teams' 380 170 top 9000 (Message-Html 'Ben Ito' 'Launch plan' 'The first one' $later)
+Check 'a banner from a group brings a card' (Wait-Until { (Width) -eq 416 } 100); Start-Sleep -Milliseconds 700; Picture 'own-banner-group'
+Keys 0x11, 0x12, 0x4D; Wait-Until { (Width) -eq 436 } 20 | Out-Null; Keys 0x11, 0x12, 0x4D; Wait-Until { (Width) -eq 0 } 20 | Out-Null
+Check 'a second message in the same banner brings another card' (Wait-Until { (Width) -eq 416 } 80); Start-Sleep -Milliseconds 700; Picture 'own-banner-second'
+if (-not $b.WaitForExit(12000)) { $b.Kill() }
+Keys 0x11, 0x12, 0x4D; Wait-Until { (Width) -eq 436 } 20 | Out-Null; Keys 0x11, 0x12, 0x4D; Wait-Until { (Width) -eq 0 } 20 | Out-Null
+$b = Banner 'Meeting compact view | Weekly | Microsoft Teams' 380 200 top 2500 (Message-Html 'Mara' '' 'Leave'); Shown-At $b | Out-Null; Start-Sleep -Milliseconds 1800
+Check 'the small window of a meeting is no message' ((Width) -eq 0); if (-not $b.WaitForExit(9000)) { $b.Kill() }
+$b = Banner 'Microsoft Teams' 1000 600 normal 2500 (Message-Html 'Mara' '' 'In the chat'); Shown-At $b | Out-Null; Start-Sleep -Milliseconds 1800
+Check 'the main window of Teams is no message' ((Width) -eq 0); if (-not $b.WaitForExit(9000)) { $b.Kill() }
+Remove-Item "$env:ISLAND_PROFILE\page-*"
+# The report, by its number in the menu. It must not show any text.
+[W]::PostMessage((Island), 0x8007, [IntPtr]13, [IntPtr]::Zero) | Out-Null
+$report = "$env:ISLAND_PROFILE\report.txt"
+Check 'a report can be made' (Wait-Until { Test-Path $report })
+Start-Sleep -Milliseconds 500; Write-Host (Get-Content -Raw $report)
+Check 'the report shows no text of a message' (-not (Select-String -Path $report -Pattern 'Asha|Lunch|Ben Ito|Launch|second|Weekly' -Quiet))
+Get-Process notepad -ErrorAction SilentlyContinue | Stop-Process
+Point 20 ($screen.Height - 60)
 
 # A full-screen app
 $f = New-Object System.Windows.Forms.Form

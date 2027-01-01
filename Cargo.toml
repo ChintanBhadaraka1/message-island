@@ -23,6 +23,9 @@ windows = { version = "0.62", default-features = false, features = [
   "Foundation_Collections",
   "UI_Notifications",
   "UI_Notifications_Management",
+  "Win32_Foundation",
+  "Win32_System_Com",
+  "Win32_UI_Accessibility",
 ] }
 windows-sys = { version = "0.61", features = [
   "Win32_Foundation",

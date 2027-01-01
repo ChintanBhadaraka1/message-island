@@ -96,6 +96,7 @@ Section Uninstall
   RMDir "$INSTDIR"
   Delete "$APPDATA\message-island\settings.txt"
   Delete "$APPDATA\message-island\chosen.txt"
+  Delete "$APPDATA\message-island\report.txt"
   RMDir "$APPDATA\message-island"
   Delete "$SMPROGRAMS\${NAME}.lnk"
   DeleteRegValue HKCU "${RUN}" "${RUN_NAME}"

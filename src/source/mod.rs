@@ -3,7 +3,11 @@
 
 #[cfg(any(test, target_os = "macos"))]
 mod banners;
+#[cfg(any(test, windows))]
+mod popup;
 pub mod teams;
+#[cfg(windows)]
+mod teams_window;
 
 #[cfg(target_os = "linux")]
 #[path = "linux.rs"]

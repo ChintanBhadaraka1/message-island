@@ -1,14 +1,19 @@
-//! Windows: reads the notification list through `UserNotificationListener`, the part of Windows made for this.
+//! Windows: two ways to a message. The Teams app draws its banners itself; `teams_window.rs` reads those. Teams as a web
+//! app uses Windows' notifications, and so did older versions of the app, and those are read here.
+//!
+//! Reads the notification list through `UserNotificationListener`, the part of Windows made for this.
 //!
 //! A program without package identity isn't told about new notifications, and asking again and again would keep the PC
 //! busy. But Windows notes the time of the last notification of each app in the registry, and it can wake us up when
 //! something changes there. So this thread sleeps until then, and reads the list only when the app was Teams. PLAN.md has
 //! the measurements.
 
+use super::teams_window::{self, Diary};
 use super::{Access, News, Raw, teams};
 use crate::platform::wide;
 use std::collections::{BTreeMap, HashMap};
 use std::ptr::{null, null_mut};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 use windows::UI::Notifications::Management::{UserNotificationListener, UserNotificationListenerAccessStatus};
@@ -60,18 +65,31 @@ impl Event {
 pub struct Source {
     asked: Arc<Mutex<Asked>>,
     call: Event,
+    diary: Arc<Mutex<Diary>>,
+    signals: Arc<AtomicUsize>,
 }
 
 impl Source {
-    pub fn start(tell: impl Fn(News) + Send + 'static) -> Self {
-        let source = Self { asked: Arc::default(), call: Event::new() };
+    pub fn start(tell: impl Fn(News) + Send + Sync + 'static) -> Self {
+        let tell = Arc::new(tell);
+        let for_banners = tell.clone();
+        let diary = teams_window::start(move |n| for_banners(n));
+        let source = Self { asked: Arc::default(), call: Event::new(), diary, signals: Arc::default() };
         let (asked, call) = (source.asked.clone(), source.call);
-        std::thread::spawn(move || Reader::new(tell).run(&asked, call));
+        let signals = source.signals.clone();
+        std::thread::spawn(move || Reader::new(move |n| tell(n), signals).run(&asked, call));
         source
     }
     /// For the demo, which reads nothing.
     pub fn none() -> Self {
-        Self { asked: Arc::default(), call: Event::new() }
+        Self { asked: Arc::default(), call: Event::new(), diary: Arc::default(), signals: Arc::default() }
+    }
+    /// What has been noticed so far, for a person who looks for the reason why nothing comes. No text of a message is in it.
+    pub fn report(&self) -> String {
+        let signals = self.signals.load(Ordering::Relaxed);
+        let apps = teams_times().into_keys().collect::<Vec<_>>().join(", ");
+        let diary = self.diary.lock().unwrap_or_else(PoisonError::into_inner).text();
+        format!("Windows' own notifications from Teams: {signals} since the start; apps: {apps}\n\n{diary}")
     }
     fn ask(&self, change: impl FnOnce(&mut Asked)) {
         change(&mut self.asked.lock().unwrap_or_else(PoisonError::into_inner));
@@ -106,10 +124,11 @@ struct Reader<T: Fn(News)> {
     looked_at: Instant,
     /// When it was read last because of a signal
     read_at: Instant,
+    signals: Arc<AtomicUsize>,
 }
 
 impl<T: Fn(News)> Reader<T> {
-    fn new(tell: T) -> Self {
+    fn new(tell: T, signals: Arc<AtomicUsize>) -> Self {
         Self {
             tell,
             state: None,
@@ -120,6 +139,7 @@ impl<T: Fn(News)> Reader<T> {
             proven: false,
             looked_at: Instant::now(),
             read_at: Instant::now().checked_sub(CALM).unwrap_or_else(Instant::now),
+            signals,
         }
     }
 
@@ -177,6 +197,7 @@ impl<T: Fn(News)> Reader<T> {
 
     /// Teams has a new notification. It can take a moment until it's in the list.
     fn look_for_new(&mut self) {
+        self.signals.fetch_add(1, Ordering::Relaxed);
         std::thread::sleep(CALM.saturating_sub(self.read_at.elapsed()));
         self.read_at = Instant::now();
         let after = |ms| Instant::now() + Duration::from_millis(ms);

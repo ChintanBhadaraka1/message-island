@@ -629,6 +629,8 @@ impl App {
             Item::Line,
             entry(menu::TRY, "Show a sample message", ""),
             entry(menu::SETUP, "Setup help", ""),
+            #[cfg(windows)]
+            entry(menu::REPORT, "Nothing shows up? Make a report", ""),
             entry(menu::GUIDE, "Guide on the web", ""),
             entry(menu::SLINT, "Made with Slint", ""),
             entry(menu::QUIT, "Quit", ""),
@@ -670,6 +672,8 @@ impl App {
             menu::CHOOSE => self.edit_chosen(),
             menu::TRY => return self.try_it(),
             menu::SETUP => (self.setup, self.list) = (true, None),
+            #[cfg(windows)]
+            menu::REPORT => self.make_report(),
             menu::GUIDE => platform::open_page("https://chintanbhadaraka1.github.io/message-island/guide.html"),
             menu::SLINT => platform::open_page("https://slint.dev/"),
             menu::QUIT => quit(),
@@ -715,6 +719,28 @@ impl App {
         self.save();
         self.show_menu();
         self.arrange();
+    }
+
+    /// Writes down what was noticed, without any text of a message, and opens it.
+    #[cfg(windows)]
+    fn make_report(&self) {
+        let file = self.folder.join("report.txt");
+        let s = &self.settings;
+        let text = format!(
+            "Message Island {} report. Names and texts are blanked out: x is a letter, 0 a number.\n\nAccess to Windows' notifications: {:?}\nPaused: {}, full screen: {}, only chosen: {}\n{}",
+            env!("CARGO_PKG_VERSION"),
+            self.access,
+            self.paused(),
+            self.covered,
+            s.only && !self.feed.chosen().is_empty(),
+            self.source.report()
+        );
+        if let Err(e) =
+            std::fs::create_dir_all(&self.folder).and_then(|()| std::fs::write(&file, text.replace('\n', "\r\n")))
+        {
+            eprintln!("Can't save the report: {e}");
+        }
+        platform::open_file(&file);
     }
 
     // ---- Samples
@@ -786,6 +812,8 @@ mod menu {
     pub const SLINT: u32 = 10;
     pub const QUIT: u32 = 11;
     pub const CHOOSE: u32 = 12;
+    #[cfg(windows)]
+    pub const REPORT: u32 = 13;
     pub const REST: u32 = 21;
     pub const PRIVATE: u32 = 22;
     pub const TIDY: u32 = 23;
