@@ -51,6 +51,8 @@ pub struct Settings {
     /// Take Teams' own notification away after the card was shown (Windows only)
     pub tidy: bool,
     pub shortcuts: bool,
+    /// Show only the people and groups in the list of `chosen.rs`
+    pub only: bool,
     pub pause: Pause,
     /// The setup view was finished
     pub ready: bool,
@@ -69,6 +71,7 @@ impl Default for Settings {
             private: true,
             tidy: false,
             shortcuts: true,
+            only: false,
             pause: Pause::No,
             ready: false,
         }
@@ -137,6 +140,7 @@ impl Settings {
                 "private" => s.private = switch(s.private),
                 "tidy" => s.tidy = switch(s.tidy),
                 "shortcuts" => s.shortcuts = switch(s.shortcuts),
+                "only-chosen" => s.only = switch(s.only),
                 "ready" => s.ready = switch(s.ready),
                 "pause" => {
                     s.pause = match value {
@@ -167,6 +171,7 @@ impl Settings {
             ("private", switch(self.private)),
             ("tidy", switch(self.tidy)),
             ("shortcuts", switch(self.shortcuts)),
+            ("only-chosen", switch(self.only)),
             ("pause", &pause),
             ("ready", switch(self.ready)),
         ];
@@ -201,6 +206,7 @@ mod tests {
             private: false,
             tidy: true,
             shortcuts: false,
+            only: true,
             pause: Pause::Until(1_800_000_000_000),
             ready: true,
         };

@@ -1,5 +1,6 @@
 //! Pictures of the interface with made-up messages, to check how it looks without a screen.
 
+use crate::chosen::Chosen;
 use crate::feed::{Card, Feed};
 use crate::platform::Item;
 use crate::platform::headless::{Headless, Picture};
@@ -89,17 +90,25 @@ pub fn take(shot: &Shot) -> Outcome {
     };
     let mut feed = Feed::default();
     match view {
-        "pill" | "list" | "paused" => feed.found(messages()),
+        "pill" | "list" | "choosing" | "only" | "paused" => feed.found(messages()),
         _ => {}
     }
     if view == "list" {
         feed.open("Omar Haddad191");
         feed.open("नेहा शाह26");
     }
+    let only = matches!(view, "only" | "unchosen");
+    if only || view == "choosing" {
+        feed.choose(Chosen::new("Asha Rao\nLaunch plan\n".into(), only));
+    }
     view::show_pill(&ui, &feed, show, view == "paused", view == "trouble");
     view::show_list(&ui, &feed, show, NOW);
     ui.set_paused(view == "empty");
-    ui.set_pause_note("Paused until 8:00".into());
+    ui.set_note(match view {
+        "empty" => "Paused until 8:00".into(),
+        "choosing" => "+ Launch plan".into(),
+        _ => Default::default(),
+    });
     let access = match view {
         "denied" | "permission" => Access::Denied,
         _ => Access::Allowed,
@@ -117,6 +126,9 @@ pub fn take(shot: &Shot) -> Outcome {
                 entry(2, "Pause for 1 hour"),
                 entry(3, "Pause until I resume"),
                 Item::Line,
+                choice("Messages from", "Only chosen"),
+                entry(7, "Choose people and groups…"),
+                Item::Line,
                 choice("Show", "Sender and text"),
                 choice("Position", "Top centre"),
                 Item::Line,
@@ -133,7 +145,7 @@ pub fn take(shot: &Shot) -> Outcome {
     ui.set_view(match view {
         _ if shown.is_some() => View::Card,
         "pill" | "rest" | "paused" | "trouble" => View::Pill,
-        "list" | "empty" => View::List,
+        "list" | "choosing" | "only" | "unchosen" | "empty" => View::List,
         "setup" | "denied" => View::Setup,
         "permission" => View::Permission,
         "menu" => View::Menu,

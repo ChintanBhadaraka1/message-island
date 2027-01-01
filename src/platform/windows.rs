@@ -711,6 +711,10 @@ pub fn open_page(url: &str) {
         open(url);
     }
 }
+/// Opens one of our own text files in the person's editor.
+pub fn open_file(file: &std::path::Path) {
+    open(&file.to_string_lossy());
+}
 /// Opens an address or a program of ours, never something from a message.
 fn open(what: &str) {
     let (verb, what) = (wide("open"), wide(what));

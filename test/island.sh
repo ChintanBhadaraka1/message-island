@@ -86,8 +86,8 @@ check 'a click on a card opens Teams, and the card goes' 'until_ok "[ \$WIDTH = 
 away; teams 'Asha Rao' 'Not now'; until_ok '[ $WIDTH = 416 ]'; sleep 0.5
 move 803 29; xdotool click 1
 check 'the cross takes a card away without opening anything' 'until_ok "[ \$WIDTH = 0 ]" && [ "$(wc -l < "$ISLAND_PROFILE/opened")" = 1 ]'
-away; xdotool key ctrl+alt+m; sleep 0.8; move 715 32; xdotool click 1; sleep 0.8
-check 'Clear all empties the list' 'size; [ $HEIGHT = 170 ]'
+away; xdotool key ctrl+alt+m; sleep 0.8; move 704 32; xdotool click 1; sleep 0.8
+check 'Clear empties the list' 'size; [ $HEIGHT = 170 ]'
 away; until_ok '[ $WIDTH = 0 ]'
 for n in 1 2 3; do teams "Person $n" 'For the list'; done; xdotool key ctrl+alt+m; sleep 0.8
 check 'the list has three messages' 'size; [ $HEIGHT = 240 ]'
@@ -120,6 +120,39 @@ teams 'Asha Rao' 'Nobody should read this'
 check 'a card grows out of the same corner' 'until_ok "[ \$WIDTH = 416 ]" && [ $((X + WIDTH - 22)) = 1268 ] && [ $((Y + HEIGHT - 22)) = 712 ]'
 sleep 0.5; picture corner
 kill $p; wait $p && echo 'ok: it quits cleanly again'
+
+# Only chosen people and groups
+names=$ISLAND_PROFILE/chosen.txt
+printf '%s\n' 'ready = on' > "$ISLAND_PROFILE/settings.txt"; away
+"$app" & p=$!; sleep 1.5
+teams 'Ben Ito' 'Hello'; teams 'Mara Lindqvist' 'Hello'; until_ok '[ $WIDTH = 416 ]'
+xdotool key ctrl+alt+m; sleep 0.8; move 790 68; picture star; xdotool click 1; sleep 0.5
+check 'the star in the list chooses a person' 'grep -qx "Mara Lindqvist" "$names"'
+size; [ $HEIGHT = 192 ] || check 'nothing else changes yet' false
+move 745 32; xdotool click 1; sleep 0.8; picture only
+check 'the star at the top leaves only the chosen ones' 'size; [ $HEIGHT = 144 ] && grep -q "only-chosen = on" "$ISLAND_PROFILE/settings.txt"'
+away; until_ok '[ $WIDTH = 0 ]'
+teams 'Ben Ito' 'Not now'; teams 'Omar' 'Incoming call'; sleep 1.2
+check 'others bring nothing: no card and no pill' 'size; [ $WIDTH = 0 ]'
+teams 'Mara Lindqvist' 'But this'
+check 'a chosen person brings a card' 'until_ok "[ \$WIDTH = 416 ]" 15'
+xdotool key ctrl+alt+m; sleep 0.5; xdotool key ctrl+alt+m; until_ok '[ $WIDTH = 0 ]'
+echo 'Launch plan' >> "$names"
+teams 'Omar Haddad in Launch plan' 'For the group'
+check 'a name written into the file counts at once' 'until_ok "[ \$WIDTH = 416 ]" 15'
+kill $p; wait $p
+"$app" & p=$!; sleep 1.5
+teams 'Ben Ito' 'Still not'; sleep 1.2
+check 'the choice survives a restart' 'size; [ $WIDTH = 0 ]'
+xdotool key ctrl+alt+m; sleep 0.8; move 745 32; xdotool click 1; sleep 0.8
+check 'with everybody back, those left out can be seen' 'size; [ $HEIGHT = 144 ]'
+move 790 68; xdotool click 1; sleep 0.5
+check 'the star adds a second name' 'grep -qx "Ben Ito" "$names"'
+move 790 68; xdotool click 1; sleep 0.5
+check 'a second click on the star takes the name out again' '! grep -qx "Ben Ito" "$names" && grep -qx "Mara Lindqvist" "$names"'
+away; until_ok '[ $WIDTH = 0 ]'
+kill $p; wait $p && echo 'ok: it quits cleanly with chosen names'
+! grep -rlE 'Hello|But this|For the group|Still not' "$ISLAND_PROFILE" || { echo 'FAILED: a message is on the disk'; exit 1; }
 
 # Two screens side by side at 150%, and the pointer on the right one
 if xrandr --setmonitor left 640/170x720/190+0+0 none 2>/dev/null && xrandr --setmonitor right 640/170x720/190+640+0 none 2>/dev/null; then

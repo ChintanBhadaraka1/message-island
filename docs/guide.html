@@ -15,7 +15,7 @@
 <section class="wide" style="padding-bottom:0">
   <h1 style="font-size:clamp(2rem,1.3rem + 2.6vw,3rem)">Setup guide</h1>
   <p class="text">Three things have to be right: the app is open, it may see notifications, and Teams sends its messages to your computer’s own notifications. That takes about two minutes.</p>
-  <nav class="jump" aria-label="Your system"><a href="#windows">Windows</a><a href="#linux">Linux</a><a href="#mac">Mac</a><a href="#problems">Nothing shows up?</a><a href="#remove">Update or remove</a></nav>
+  <nav class="jump" aria-label="Your system"><a href="#windows">Windows</a><a href="#linux">Linux</a><a href="#mac">Mac</a><a href="#choose">Only some people</a><a href="#problems">Nothing shows up?</a><a href="#remove">Update or remove</a></nav>
 </section>
 
 <section class="wide" id="windows">
@@ -70,6 +70,19 @@
   </ol>
 </section>
 
+<section class="wide" id="choose">
+  <h2>Only some people and groups</h2>
+  <p class="text">The island can show only the people, group chats and channels that you choose. Everybody else brings no card and no number. Teams’ own notifications stay as they are.</p>
+  <ol class="steps">
+    <li><h3>Choose them</h3>
+      <p>Open the last messages, point at one, and click the <strong>star</strong> on its right. In a private chat that chooses the person, and otherwise the group or channel. Another click takes the star away.</p>
+      <p>Or choose <strong>Choose people and groups…</strong> in the menu. A text file opens. Write one name on each line, as Teams shows it, and save it. Part of a name is enough: “Ben” also finds “Ben Ito”.</p></li>
+    <li><h3>Turn it on</h3>
+      <p>Click the star at the top of the list, or set <strong>Messages from</strong> to <strong>Only chosen</strong> in the menu. The same way shows everybody again.</p></li>
+  </ol>
+  <p class="text">A chosen person also counts when they write in a group. Calls follow the same rule, so a call from somebody else doesn’t show up in the island. While nobody is chosen, the island shows everybody. The names are in a file on your computer, and nothing else from a message is.</p>
+</section>
+
 <section class="band" id="problems"><div class="wide">
   <h2>Nothing shows up?</h2>
   <p class="text">First look whether your computer itself shows a notification for the Teams message. If it doesn’t, the island can’t either, and the reason is in Teams or in the system’s settings.</p>
@@ -80,6 +93,7 @@
       <tr><td>The system shows it, the island doesn’t</td><td>Open the island’s menu. If it says “Allow access to notifications”, choose that. If it says “Resume”, it is paused. On Windows, use the Teams app or Teams installed as an app, not a browser tab. On Linux, don’t use Firefox.</td></tr>
       <tr><td>Only some messages come</td><td>Teams gives no notification for the chat that is open in front of you, for muted chats, and often for messages you read on your phone.</td></tr>
       <tr><td>I can’t find the island</td><td>With nothing new it isn’t there. Press <kbd>Ctrl</kbd> <kbd>Alt</kbd> <kbd>M</kbd>, on a Mac <kbd>Control</kbd> <kbd>Option</kbd> <kbd>M</kbd>, or open the app again. (On keyboards where AltGr and M write a letter, such as the German one, it is <kbd>Ctrl</kbd> <kbd>Alt</kbd> <kbd>Shift</kbd> <kbd>M</kbd> on Windows.) To always see it, choose “Keep a small pill when nothing is new” in the menu.</td></tr>
+      <tr><td>Only some people show up</td><td>Look at the star at the top of the list. If it is filled, only chosen people and groups are shown. If a chosen name is missing, compare it with the name on the notification itself.</td></tr>
       <tr><td>On a Mac, access is on in the settings, but the app says it isn’t</td><td>That can happen after an update. In the Accessibility list, remove Message Island with the minus button, then add it again.</td></tr>
       <tr><td>“Start when I log in” doesn’t stay on (Mac)</td><td>Move the app to the Applications folder first, then turn it on.</td></tr>
       <tr><td>It is on the wrong screen</td><td>In the menu, set Screen to “Screen with the pointer”, or choose another position.</td></tr>

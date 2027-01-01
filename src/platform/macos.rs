@@ -615,6 +615,11 @@ pub fn open_page(url: &str) {
     }
 }
 
+/// Opens one of our own text files in the person's editor.
+pub fn open_file(file: &std::path::Path) {
+    let _ = std::process::Command::new("/usr/bin/open").arg("-t").arg(file).status();
+}
+
 /// The page of System Settings where apps get the Accessibility permission.
 pub fn open_permission() {
     crate::source::ask();

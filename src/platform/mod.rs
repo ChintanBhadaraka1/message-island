@@ -25,8 +25,8 @@ mod system;
 #[cfg(windows)]
 pub use system::wide;
 pub use system::{
-    bring_teams, config_folder, dark, minutes_today, open_page, open_permission, reduced_motion, set_starts_at_login,
-    starts_at_login, teams_in_front,
+    bring_teams, config_folder, dark, minutes_today, open_file, open_page, open_permission, reduced_motion,
+    set_starts_at_login, starts_at_login, teams_in_front,
 };
 
 /// Something that happened outside the island.

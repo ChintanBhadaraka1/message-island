@@ -1,6 +1,7 @@
 //! What to show and what is unread: a plain list of rules without an interface, a clock of its own or anything from the
 //! system. Texts live only here, in memory, and only the last 20 of them.
 
+use crate::chosen::Chosen;
 use crate::source::teams::{Kind, Message};
 use std::collections::VecDeque;
 use std::hash::{DefaultHasher, Hash, Hasher};
@@ -44,6 +45,9 @@ struct Seen {
 
 #[derive(Default)]
 pub struct Feed {
+    /// Whose messages may be shown. The others are kept out of everything, but stay among the last 20 while there is room,
+    /// so they can still be chosen.
+    chosen: Chosen,
     entries: VecDeque<Entry>,
     /// Ids of unread messages with their time, also of those whose text is gone already; newest first
     unread: VecDeque<(String, i64)>,
@@ -59,6 +63,25 @@ fn print(m: &Message) -> u64 {
 }
 
 impl Feed {
+    pub fn chosen(&self) -> &Chosen {
+        &self.chosen
+    }
+    /// From now on, only messages from these names are shown. What the others wrote no longer counts as new.
+    pub fn choose(&mut self, chosen: Chosen) {
+        let before = self.chosen.active();
+        self.chosen = chosen;
+        let wants = |m: &Message| self.chosen.wants(m);
+        for e in self.entries.iter_mut().filter(|e| !wants(&e.message)) {
+            e.read = true;
+        }
+        if self.chosen.active() {
+            // Nobody knows any more who wrote those that are not among the last 20
+            let kept = |id: &str| self.entries.iter().find(|e| e.message.id == id).map_or(before, |e| !e.read);
+            self.unread.retain(|(id, _)| kept(id));
+            self.waiting.retain(|c| matches!(c, Card::One { message, .. } if wants(message)));
+        }
+    }
+
     /// Takes over messages that were there before the start: they are counted, but no card comes up for them.
     pub fn found(&mut self, messages: Vec<Message>) {
         for m in messages {
@@ -94,7 +117,7 @@ impl Feed {
         self.waiting.insert(0, Card::One { message: m, count: 1 });
     }
 
-    /// Adds a message to the list. False: it was there already.
+    /// Adds a message to the list. False: it was there already, or nobody wants to see it.
     fn take(&mut self, m: Message) -> bool {
         let text = print(&m);
         if let Some(old) = self.seen.iter_mut().find(|s| s.id == m.id) {
@@ -113,12 +136,18 @@ impl Feed {
         if echo {
             return false;
         }
-        self.unread.push_front((m.id.clone(), m.time));
-        self.unread.truncate(COUNTED + 1);
+        let wanted = self.chosen.wants(&m);
+        if wanted {
+            self.unread.push_front((m.id.clone(), m.time));
+            self.unread.truncate(COUNTED + 1);
+        }
         let at = self.entries.iter().position(|e| e.message.time <= m.time).unwrap_or(self.entries.len());
-        self.entries.insert(at, Entry { message: m, read: false });
-        self.entries.truncate(KEPT);
-        true
+        self.entries.insert(at, Entry { message: m, read: !wanted });
+        if self.entries.len() > KEPT {
+            let other = self.entries.iter().rposition(|e| !self.chosen.wants(&e.message));
+            self.entries.remove(other.unwrap_or(KEPT));
+        }
+        wanted
     }
 
     /// Puts a message in line for a card, together with others from the same conversation.
@@ -227,7 +256,7 @@ impl Feed {
 
     /// Newest first
     pub fn entries(&self) -> impl Iterator<Item = &Entry> {
-        self.entries.iter()
+        self.entries.iter().filter(|e| self.chosen.wants(&e.message))
     }
     pub fn unread(&self) -> usize {
         self.unread.len()
@@ -373,6 +402,50 @@ mod tests {
         // Cleared messages don't come back, even if the system still has them
         f.arrived(vec![message(1, "Asha", "1")], false);
         assert_eq!((f.unread(), f.entries().count()), (0, 0));
+    }
+
+    fn only(names: &str) -> Chosen {
+        Chosen::new(names.into(), true)
+    }
+
+    #[test]
+    fn others_leave_no_trace_once_somebody_is_chosen() {
+        let mut f = Feed::default();
+        f.choose(only("Asha"));
+        let call = Message { kind: Kind::Call, ..message(3, "Ben", "Incoming call") };
+        f.arrived(vec![message(1, "Ben", "x"), message(2, "Asha", "Hi"), call], false);
+        assert_eq!((f.unread(), f.entries().count()), (1, 1));
+        assert_eq!(cards(&mut f), [Card::One { message: message(2, "Asha", "Hi"), count: 1 }]);
+        // Everybody again: what was left out can be seen, but it isn't new
+        f.choose(Chosen::new("Asha".into(), false));
+        assert_eq!((f.unread(), f.entries().count(), f.next_card()), (1, 3, None));
+        f.arrived(vec![message(1, "Ben", "x"), message(4, "Ben", "y")], false);
+        assert_eq!((f.unread(), cards(&mut f).len()), (2, 1));
+    }
+
+    #[test]
+    fn choosing_later_takes_the_others_away() {
+        let mut f = Feed::default();
+        f.arrived(vec![message(1, "Ben", "x"), message(2, "Asha", "Hi"), message(3, "Omar", "y")], false);
+        f.choose(only("Asha"));
+        assert_eq!((f.unread(), f.entries().count(), cards(&mut f).len()), (1, 1, 1));
+        f.choose(only("Omar"));
+        assert_eq!((f.unread(), f.entries().count()), (0, 1));
+        f.choose(only(""));
+        assert_eq!(f.entries().count(), 3, "nobody is chosen, so everything is shown");
+    }
+
+    #[test]
+    fn a_noisy_group_does_not_push_out_the_chosen() {
+        let mut f = Feed::default();
+        f.choose(only("Asha"));
+        f.arrived(vec![message(0, "Asha", "Hi")], false);
+        f.arrived((1..100).map(|i| message(i, "Ben", &i.to_string())).collect(), false);
+        assert_eq!((f.unread(), f.entries().count(), f.entries.len()), (1, 1, KEPT));
+        f.arrived((100..130).map(|i| message(i, "Asha", &i.to_string())).collect(), false);
+        assert_eq!((f.unread(), f.entries().count(), f.entries.len()), (31, KEPT, KEPT));
+        f.choose(only("Asha\nOmar"));
+        assert_eq!(f.unread(), 31, "another name changes nothing for those that were there");
     }
 
     #[test]

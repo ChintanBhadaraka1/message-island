@@ -1,18 +1,22 @@
 import { Theme } from "theme.slint";
-import { Avatar, Badge, Line, Link, SignButton, Words } from "parts.slint";
+import { Avatar, Badge, Line, Link, Sign, SignButton, Words } from "parts.slint";
 import { CardData } from "card.slint";
 
 export struct Row {
     id: string,
     card: CardData,
     unread: bool,
+    chosen: bool, // the sender or the group is one of the chosen names
+    choosable: bool,
 }
 
 component Entry inherits Rectangle {
     in property <Row> data;
     in property <bool> active;
+    in property <bool> only;
     callback clicked;
     callback closed;
+    callback starred;
     callback menu;
     private property <bool> pointed: touch.has-hover;
     // The message under the pointer when the button went down. The rows can move before it comes up again.
@@ -53,6 +57,21 @@ component Entry inherits Rectangle {
                 }
             }
         }
+        if root.pointed && root.data.choosable: SignButton {
+            x: parent.width - self.width - 30px;
+            y: 5px;
+            size: 24px;
+            name: root.data.chosen ? "star" : "star-line";
+            label: root.data.chosen ? "Chosen" : "Choose this person or group";
+            on: root.data.chosen;
+            active: root.active;
+            pressed => { root.pressed-id = root.data.id; }
+            clicked => {
+                if (root.pressed-id == root.data.id) {
+                    root.starred();
+                }
+            }
+        }
     }
     Avatar {
         x: 9px;
@@ -86,6 +105,10 @@ component Entry inherits Rectangle {
                 horizontal-stretch: 1;
             }
             Rectangle { horizontal-stretch: 0.01; min-width: 2px; }
+            if root.data.chosen && !root.only: VerticalLayout {
+                alignment: center;
+                Sign { name: "star"; size: 12px; color: Theme.amber; opacity: root.pointed ? 0 : 1; }
+            }
             if root.data.unread: VerticalLayout {
                 alignment: center;
                 Rectangle { width: 7px; height: 7px; border-radius: 3.5px; background: Theme.coral; opacity: root.pointed ? 0 : 1; }
@@ -96,6 +119,7 @@ component Entry inherits Rectangle {
                 height: 18px;
                 color: Theme.soft;
                 opacity: root.pointed ? 0 : 1;
+                min-width: root.pointed ? 46px : self.preferred-width; // room for the buttons
                 horizontal-alignment: right;
             }
         }
@@ -115,10 +139,14 @@ export component List inherits Rectangle {
     in property <[Row]> rows;
     in property <string> unread;
     in property <bool> paused;
-    in property <string> pause-note;
+    in property <string> note;
+    in property <bool> only;
+    in property <bool> choosing;
     in property <bool> active;
     callback clicked(string);
     callback closed(string);
+    callback starred(string);
+    callback only-clicked;
     callback clear;
     callback menu;
     callback right-clicked;
@@ -141,13 +169,14 @@ export component List inherits Rectangle {
             alignment: center;
             Badge { text: root.unread; }
         }
-        if root.paused: Line { text: root.pause-note; size: 12px; color: Theme.amber; height: 28px; }
+        if root.note != "": Line { text: root.note; size: 12px; color: root.paused ? Theme.amber : Theme.sea; height: 28px; overflow: elide; max-width: self.preferred-width; horizontal-stretch: 2; }
         Rectangle { horizontal-stretch: 1; }
         if root.rows.length > 0: VerticalLayout {
             alignment: center;
             padding-right: 5px;
-            Link { text: "Clear all"; active: root.active; clicked => { root.clear(); } }
+            Link { text: "Clear"; active: root.active; clicked => { root.clear(); } }
         }
+        VerticalLayout { alignment: center; SignButton { name: root.only ? "star" : "star-line"; label: "Only chosen people and groups"; on: root.only; active: root.active; clicked => { root.only-clicked(); } } }
         VerticalLayout { alignment: center; SignButton { name: root.paused ? "play" : "pause"; label: root.paused ? "Resume" : "Pause"; on: root.paused; active: root.active; clicked => { root.pause(); } } }
         VerticalLayout { alignment: center; SignButton { name: "gear"; label: "Menu"; active: root.active; clicked => { root.menu(); } } }
     }
@@ -158,7 +187,7 @@ export component List inherits Rectangle {
         alignment: center;
         spacing: 2px;
         Line { text: "Nothing new"; weight: 600; horizontal-alignment: center; }
-        Line { text: "New Teams messages show up here."; size: 12px; color: Theme.soft; horizontal-alignment: center; }
+        Line { text: root.choosing ? "Only the people and groups you chose show up here." : "New Teams messages show up here."; size: 12px; color: Theme.soft; horizontal-alignment: center; }
     }
     flick := Flickable {
         x: 7px;
@@ -173,7 +202,9 @@ export component List inherits Rectangle {
             for row in root.rows: Entry {
                 data: row;
                 active: root.active;
+                only: root.only;
                 clicked => { root.clicked(row.id); }
+                starred => { root.starred(row.id); }
                 closed => { root.closed(row.id); }
                 menu => { root.right-clicked(); }
             }

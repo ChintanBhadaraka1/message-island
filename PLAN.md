@@ -148,6 +148,9 @@ Take the first item that is not ticked.
 - [x] 5.4 Full review of the behaviour list above, code, privacy promises and texts; fix what is missing
 - [x] 5.5 Release 0.9.0 as a beta, then check that every download link on the live page works (released on 31 Dec 2026; all six links lead to their files and the checksums match, but the cloud may not open the live page itself, so that is in OWNER-CHECKS.md)
 
+### Phase 6: wishes of the owner
+- [x] 6.1 Only chosen people and groups: a star in the list, a file with names, and a switch (branch `claude/chosen-people`, not released yet)
+
 ## Assumptions
 
 One line for each choice made without asking the owner.
@@ -170,4 +173,7 @@ One line for each choice made without asking the owner.
 - Until the release exists, the page says "Ready in a moment" instead of a link.
 - Linux and macOS hand over the notifications of all apps. The program keeps nothing of those that aren't from Teams, except a fingerprint (a number) of a banner on macOS, to know it again.
 - Item 5.4: two independent reviews of the code and the pages were made and their findings fixed. What is left on purpose: the island can't see full-screen apps that are native Wayland windows, and the click on a message can't open the chat itself.
+- Item 6.1: names are written in a text file, because the island never takes the keyboard. A chosen person counts in every group, a name is found as whole words, and calls follow the same rule.
+- Item 6.1: while nobody is chosen, everybody is shown. Messages from others stay among the last 20 in memory while there is room, so they can still be chosen, but they never count as new.
+- Item 6.1: a group that Teams names after its people ("Asha, Ben, +2") must be chosen with its whole name, or every group with Asha in it would count.
 - The released files have not been downloaded and the live page has not been opened from this cloud: its settings refuse GitHub's file servers and the page.

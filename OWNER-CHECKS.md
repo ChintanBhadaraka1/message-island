@@ -27,6 +27,12 @@ The cloud may not open the live page or GitHub's file servers. GitHub reports th
 - [ ] After the PC was asleep or locked, new messages come again.
 - [ ] A Teams call shows up as a call, if Teams gives Windows a notification for it at all.
 
+## Only chosen people and groups (branch `claude/chosen-people`)
+
+- [ ] Point at a message in the list and click the star. In a private chat it chooses the person, in a group the group.
+- [ ] Click the star at the top of the list. Ask a chosen and another person to write: only the chosen one shows up.
+- [ ] **The most important one: does a group message show the group's name in green?** If not, Teams doesn't tell it, and then only people can be chosen, not groups.
+
 ## Linux, if you have one
 
 - [ ] A message in Teams (Edge, Chrome or "Teams for Linux") shows up in the island, together with the desktop's own notification.

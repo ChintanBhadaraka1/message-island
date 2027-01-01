@@ -129,6 +129,23 @@ fn to_segment(p: Point, a: Point, b: Point) -> f32 {
     (p.0 - a.0 - dx * t).hypot(p.1 - a.1 - dy * t)
 }
 
+/// How far a place is from the edge of a star with five points, which are 7 away from the middle.
+fn star(x: f32, y: f32) -> f32 {
+    let corner = |i: usize| {
+        let (a, r) = ((i as f32 * 36.0).to_radians(), if i.is_multiple_of(2) { 7.0 } else { 3.3 });
+        (r * a.sin(), -r * a.cos())
+    };
+    let (mut near, mut inside) = (f32::MAX, false);
+    for i in 0..10 {
+        let (a, b) = (corner(i), corner((i + 1) % 10));
+        near = near.min(to_segment((x, y), a, b));
+        if (a.1 > y) != (b.1 > y) && x < (b.0 - a.0) * (y - a.1) / (b.1 - a.1) + a.0 {
+            inside = !inside;
+        }
+    }
+    if inside { -near } else { near }
+}
+
 /// Paints a sign on a square of 20 by 20 logical pixels, made larger or smaller to fit `size`.
 pub fn sign(name: &str, color: Color, size: f32, px: f32) -> Image {
     let size = size.clamp(4.0, 200.0);
@@ -185,6 +202,8 @@ fn draw(p: &mut Painter, name: &str, c: Color) {
             p.arc((0.0, 0.0), 4.4, 0.0, 180.0, 2.6, c);
             p.arc((0.0, 0.0), 4.4, 180.0, 360.0, 2.6, c);
         }
+        "star" => p.fill((0.0, 0.0), 8.4, c, |x, y| star(x, y + 0.4) - 0.9),
+        "star-line" => p.fill((0.0, 0.0), 8.4, c, |x, y| (star(x, y + 0.4) - 0.2).abs() - 0.75),
         "bubble" => {
             p.rect(-8.0, -6.6, 16.0, 11.0, 5.0, c);
             for i in 0..6 {
@@ -201,7 +220,8 @@ fn draw(p: &mut Painter, name: &str, c: Color) {
 }
 
 #[cfg(test)]
-const SIGNS: [&str; 10] = ["close", "check", "pause", "play", "phone", "missed", "meeting", "gear", "bubble", "alert"];
+const SIGNS: [&str; 12] =
+    ["close", "check", "pause", "play", "phone", "missed", "meeting", "gear", "star", "star-line", "bubble", "alert"];
 
 #[cfg(test)]
 mod tests {

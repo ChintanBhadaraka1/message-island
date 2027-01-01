@@ -1,9 +1,10 @@
 //! Puts the parts together: a source tells what arrived, the feed decides what is new, the view shows it, and this file
 //! chooses which view is on and for how long.
 
+use crate::chosen::{self, Chosen};
 use crate::feed::{Card, Feed};
 use crate::platform::{self, Desktop, Item, Signal, Stage, Vertical};
-use crate::settings::{self, HOLDS, LOOKS, Look, POSITIONS, Pause, SCREENS, SHOWS, Settings};
+use crate::settings::{self, HOLDS, LOOKS, Look, POSITIONS, Pause, SCREENS, SHOWS, Settings, Show};
 use crate::source::teams::{Kind, Message};
 use crate::source::{Access, News, Source, now};
 use crate::view::{self, SETTLE};
@@ -31,6 +32,10 @@ struct App {
     feed: Feed,
     folder: PathBuf,
     settings: Settings,
+    /// The file with the chosen names, as it was when it was read
+    stamp: chosen::Stamp,
+    /// What a click on a star has done, as long as the list is open
+    told: String,
     access: Option<Access>,
     /// The person has put the remark about missing access away.
     later: bool,
@@ -95,6 +100,7 @@ impl App {
                 self.arrange();
             }
             News::Found(messages) => {
+                self.read_chosen();
                 self.feed.found(messages);
                 self.arrange();
             }
@@ -113,8 +119,11 @@ impl App {
 
     fn arrived(&mut self, messages: Vec<Message>) {
         self.covered = self.desktop.full_screen();
-        let ids: Vec<String> = messages.iter().filter(|m| m.kind != Kind::Call).map(|m| m.id.clone()).collect();
-        let call = messages.iter().any(|m| m.kind == Kind::Call);
+        self.read_chosen();
+        // Teams' own notification stays for those that the island doesn't show
+        let wanted = || messages.iter().filter(|m| self.feed.chosen().wants(m));
+        let ids: Vec<String> = wanted().filter(|m| m.kind != Kind::Call).map(|m| m.id.clone()).collect();
+        let call = wanted().any(|m| m.kind == Kind::Call);
         let quiet = self.paused() || self.covered;
         let changed = self.feed.arrived(messages, quiet);
         if self.list.is_some() || self.menu || self.setup && !self.trying() {
@@ -133,6 +142,75 @@ impl App {
             return self.next_card(); // somebody waits for an answer
         }
         self.arrange();
+    }
+
+    // ---- Chosen people and groups
+
+    /// Takes over the chosen names if their file has changed since the last time.
+    fn read_chosen(&mut self) -> bool {
+        let stamp = chosen::stamp(&self.folder);
+        if stamp == self.stamp {
+            return false;
+        }
+        match chosen::read(&self.folder) {
+            Ok(text) => {
+                self.stamp = stamp;
+                self.feed.choose(Chosen::new(text, self.settings.only));
+                true
+            }
+            Err(e) => {
+                eprintln!("Can't read the chosen names: {e}");
+                false // the names from before still count
+            }
+        }
+    }
+    fn save_chosen(&mut self, names: Chosen) {
+        if let Err(e) = names.save(&self.folder) {
+            eprintln!("Can't save the chosen names: {e}");
+        }
+        self.stamp = chosen::stamp(&self.folder);
+        self.feed.choose(names);
+    }
+    /// Shows everybody, or only the chosen ones.
+    fn set_only(&mut self, on: bool) {
+        self.read_chosen();
+        self.told.clear();
+        self.settings.only = on;
+        self.feed.choose(self.feed.chosen().clone().turned(on));
+        self.save();
+        self.show_menu();
+        self.arrange();
+    }
+    /// Opens the file with the names in an editor.
+    fn edit_chosen(&mut self) {
+        self.read_chosen();
+        if self.stamp.is_none() {
+            self.save_chosen(self.feed.chosen().clone());
+        }
+        platform::open_file(&chosen::file(&self.folder));
+    }
+    /// The star next to a message in the list
+    fn star_clicked(&mut self, id: &str) {
+        self.read_chosen();
+        let Some(m) = self.feed.entries().find(|e| e.message.id == id).map(|e| e.message.clone()) else { return };
+        let mut names = self.feed.chosen().clone();
+        names.toggle(&m);
+        let (sign, done) = if names.has(&m) { ("+", "Chosen") } else { ("−", "Removed") };
+        self.told = if self.settings.show == Show::Nothing { done.into() } else { format!("{sign} {}", m.chat()) };
+        self.save_chosen(names);
+        self.arrange();
+    }
+    /// The remark at the top of the list
+    fn note(&self) -> String {
+        if !self.told.is_empty() {
+            self.told.clone()
+        } else if self.paused() {
+            self.pause_note()
+        } else if self.settings.only && self.feed.chosen().is_empty() {
+            "Star somebody".into()
+        } else {
+            String::new()
+        }
     }
 
     fn on_a_call(&self) -> bool {
@@ -210,7 +288,7 @@ impl App {
         if view == View::List {
             view::show_list(&self.ui, &self.feed, self.settings.show, now());
             self.ui.set_paused(paused);
-            self.ui.set_pause_note(self.pause_note().into());
+            self.ui.set_note(self.note().into());
         }
         // "5 min" only counts while someone can see it
         if (view == View::List) != self.clock.running() {
@@ -333,6 +411,7 @@ impl App {
     }
 
     fn open_list(&mut self, how: Open) {
+        self.read_chosen();
         self.feed.drop_cards();
         self.card.stop();
         self.list = Some(how);
@@ -348,6 +427,7 @@ impl App {
     }
     /// Whoever had the list open has seen what is new.
     fn close_list(&mut self) {
+        self.told.clear();
         if self.list.take().is_some() {
             self.feed.read_all();
         }
@@ -451,6 +531,9 @@ impl App {
             }
             Signal::Theme => self.apply_look(),
             Signal::Screen => {
+                if self.read_chosen() {
+                    self.arrange(); // somebody comes back from the editor
+                }
                 if self.feed.unread() > 0 && platform::teams_in_front() {
                     // Whoever goes to Teams sees there what is new.
                     self.feed.read_all();
@@ -522,7 +605,11 @@ impl App {
                 entry(menu::PAUSE, "Pause until I resume", self.keys[1]),
             ]);
         }
+        let from = vec![(menu::FROM, "Everyone".into(), !s.only), (menu::FROM + 1, "Only chosen".into(), s.only)];
         items.extend([
+            Item::Line,
+            choice("Messages from", from),
+            entry(menu::CHOOSE, "Choose people and groups…", ""),
             Item::Line,
             choice("Show", (menu::SHOW..).zip(SHOWS).map(|(id, c)| (id, c.2.into(), c.0 == s.show)).collect()),
             choice("Cards stay", (menu::HOLD..).zip(HOLDS).map(|(id, c)| (id, c.1.into(), c.0 == s.hold)).collect()),
@@ -580,6 +667,7 @@ impl App {
                 platform::set_starts_at_login(!platform::starts_at_login());
                 self.show_setup();
             }
+            menu::CHOOSE => self.edit_chosen(),
             menu::TRY => return self.try_it(),
             menu::SETUP => (self.setup, self.list) = (true, None),
             menu::GUIDE => platform::open_page("https://chintanbhadaraka1.github.io/message-island/guide.html"),
@@ -608,6 +696,12 @@ impl App {
                 if let Some(c) = SCREENS.get(at(menu::SCREEN)) {
                     self.settings.follow = c.0;
                     self.apply_place();
+                }
+            }
+            menu::FROM.. => {
+                self.set_only(id != menu::FROM);
+                if self.settings.only && self.feed.chosen().is_empty() {
+                    self.edit_chosen(); // nobody is chosen yet
                 }
             }
             menu::LOOK.. => {
@@ -691,6 +785,7 @@ mod menu {
     pub const GUIDE: u32 = 9;
     pub const SLINT: u32 = 10;
     pub const QUIT: u32 = 11;
+    pub const CHOOSE: u32 = 12;
     pub const REST: u32 = 21;
     pub const PRIVATE: u32 = 22;
     pub const TIDY: u32 = 23;
@@ -701,6 +796,7 @@ mod menu {
     pub const PLACE: u32 = 300;
     pub const SCREEN: u32 = 400;
     pub const LOOK: u32 = 500;
+    pub const FROM: u32 = 600;
 }
 
 fn quit() {
@@ -738,6 +834,8 @@ pub fn run(options: Options) -> crate::Outcome {
     ui.on_card_closed(|| with(|a| a.card_clicked(false)));
     ui.on_row_clicked(|id| with(move |a| a.row_clicked(&id, true)));
     ui.on_row_closed(|id| with(move |a| a.row_clicked(&id, false)));
+    ui.on_row_starred(|id| with(move |a| a.star_clicked(&id)));
+    ui.on_only_clicked(|| with(|a| a.set_only(!a.settings.only)));
     ui.on_clear(|| {
         with(|a| {
             a.feed.clear();
@@ -785,6 +883,8 @@ pub fn run(options: Options) -> crate::Outcome {
         folder,
         setup: !settings.ready && !options.demo,
         settings,
+        stamp: None,
+        told: String::new(),
         keys: ["", ""],
         access: options.demo.then_some(Access::Allowed),
         later: false,
@@ -805,6 +905,8 @@ pub fn run(options: Options) -> crate::Outcome {
     };
     APP.set(Some(app));
     with(move |a| {
+        a.feed.choose(Chosen::default().turned(a.settings.only));
+        a.read_chosen();
         a.apply_look();
         a.apply_place();
         a.desktop.set_private(a.settings.private);

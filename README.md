@@ -25,6 +25,10 @@ It reads the notifications that Teams gives to the system. What Teams doesn't sh
 
 Texts of other apps are never read on Windows, and thrown away at once on Linux and macOS. The last 20 messages are in memory only. The program contains no code for the network.
 
+## Only some people and groups
+
+A star in the list chooses a person or a group, and the star at the top shows only those. The names can also be written by hand, one on each line: **Choose people and groups…** in the menu opens the file (`chosen.txt`, next to the settings). Everybody else then brings no card and no number.
+
 ## How small it is
 
 Measured by GitHub on 31 Dec 2026 on clean computers (Windows Server 2025, Ubuntu, macOS 26), with made-up messages:
@@ -54,6 +58,7 @@ On Linux you also need `libfontconfig1-dev` (Debian and Ubuntu) or `fontconfig-d
 |---|---|
 | `src/source/` | Reading notifications, one file for each system, and `teams.rs`, which recognises Teams. No interface in here |
 | `src/feed.rs` | What is new, what is unread, and which card comes next |
+| `src/chosen.rs` | The chosen people and groups |
 | `src/app.rs`, `src/view.rs`, `ui/` | The interface |
 | `src/platform/` | Window, tray, menu and shortcuts for each system |
 | `setup/`, `test/` | Setup files, and checks that GitHub runs on real Windows, Linux and macOS computers |

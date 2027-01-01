@@ -170,5 +170,28 @@ Check 'it ended without an error' ($p.HasExited -and $p.ExitCode -eq 0)
 $leaks = Get-ChildItem -Recurse -File $env:ISLAND_PROFILE -Exclude *.png | Select-String -Pattern 'Asha|Lunch' -List
 Check 'no message is on the disk' (-not $leaks)
 if (-not $p.HasExited) { $p.Kill() }
+
+# Only chosen people and groups. The names come from a file as Notepad can save it, in UTF-16.
+'ready = on', 'only-chosen = on' | Set-Content -Encoding ascii "$env:ISLAND_PROFILE\settings.txt"
+'# my people', 'Mara' | Set-Content -Encoding unicode "$env:ISLAND_PROFILE\chosen.txt"
+$p = Start-Process $App -PassThru
+Check 'it starts again' (Wait-Until { (Island) -ne 0 })
+Start-Sleep -Seconds 2
+Check 'old messages from others are not counted' ((Width) -eq 0)
+Toast $teams 'Asha Rao', 'Not now'; Toast $teams 'Ben Ito', 'Lunch', 'Not now'; Start-Sleep -Milliseconds 1500
+Check 'others bring nothing: no card and no pill' ((Width) -eq 0)
+Toast $teams 'Mara Lindqvist', 'But this'
+Check 'a chosen person brings a card' (Wait-Until { (Width) -eq 416 })
+Start-Sleep -Milliseconds 600; Picture 'chosen'
+Keys 0x11, 0x12, 0x4D; Wait-Until { (Width) -eq 436 } 20 | Out-Null; Start-Sleep -Milliseconds 600; Picture 'list-chosen'
+Keys 0x11, 0x12, 0x4D; Wait-Until { (Width) -eq 0 } 30 | Out-Null
+'# my people', 'Launch plan' | Set-Content -Encoding unicode "$env:ISLAND_PROFILE\chosen.txt"
+Toast $teams 'Mara Lindqvist', 'No longer'; Start-Sleep -Milliseconds 1500
+Check 'a changed file counts at once' ((Width) -eq 0)
+Toast $teams 'Ben Ito', 'Launch plan', 'For the group'
+Check 'a chosen group brings a card' (Wait-Until { (Width) -eq 416 })
+[W]::PostMessage((Island), 0x10, [IntPtr]::Zero, [IntPtr]::Zero) | Out-Null
+Check 'it quits when asked, with chosen names too' ($p.WaitForExit(8000))
+if (-not $p.HasExited) { $p.Kill() }
 Remove-Item -Recurse -Force $env:ISLAND_PROFILE -ErrorAction SilentlyContinue
 if ($failed) { throw "$failed checks failed" }

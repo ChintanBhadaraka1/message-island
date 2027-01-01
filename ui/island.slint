@@ -46,7 +46,9 @@ export component Island inherits Window {
     in property <[Row]> rows;
     in property <string> unread;
     in property <bool> paused;
-    in property <string> pause-note;
+    in property <string> note;
+    in property <bool> only; // only the chosen people and groups are wanted
+    in property <bool> choosing; // and at least one is chosen
     in property <SetupData> setup;
     in property <bool> tried;
     in property <[MenuRow]> menu-rows;
@@ -65,6 +67,8 @@ export component Island inherits Window {
     callback card-closed;
     callback row-clicked(string);
     callback row-closed(string);
+    callback row-starred(string);
+    callback only-clicked;
     callback clear;
     callback pause;
     callback gear;
@@ -151,9 +155,13 @@ export component Island inherits Window {
                     rows: root.rows;
                     unread: root.unread;
                     paused: root.paused;
-                    pause-note: root.pause-note;
+                    note: root.note;
+                    only: root.only;
+                    choosing: root.choosing;
                     clicked(id) => { root.row-clicked(id); }
                     closed(id) => { root.row-closed(id); }
+                    starred(id) => { root.row-starred(id); }
+                    only-clicked => { root.only-clicked(); }
                     clear => { root.clear(); }
                     pause => { root.pause(); }
                     menu => { root.gear(); }

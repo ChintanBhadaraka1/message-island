@@ -2,6 +2,7 @@
 #![cfg_attr(windows, windows_subsystem = "windows")]
 
 mod app;
+mod chosen;
 mod feed;
 mod glass;
 mod icon;
@@ -20,7 +21,7 @@ const HELP: &str = "Message Island
   --demo                    play made-up messages instead of reading real ones
   --screenshot <file.png>   save a picture of the island and quit, with:
       --view <name>         pill, card, chat, group, call, missed, meeting, many, long, plain, hidden, list,
-                            empty, setup, denied, permission or menu
+                            choosing, only, unchosen, empty, setup, denied, permission or menu
       --hover               with the pointer on it
       --light               light theme
       --scale <number>      display scaling (default 2)

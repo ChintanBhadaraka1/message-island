@@ -629,9 +629,16 @@ pub fn config_folder() -> std::path::PathBuf {
 }
 
 pub fn open_page(url: &str) {
-    if url.starts_with("https://")
-        && let Ok(mut child) = std::process::Command::new("xdg-open").arg(url).spawn()
-    {
+    if url.starts_with("https://") {
+        open(url.as_ref());
+    }
+}
+/// Opens one of our own text files in the person's editor.
+pub fn open_file(file: &std::path::Path) {
+    open(file.as_ref());
+}
+fn open(what: &std::ffi::OsStr) {
+    if let Ok(mut child) = std::process::Command::new("xdg-open").arg(what).spawn() {
         std::thread::spawn(move || child.wait());
     }
 }
