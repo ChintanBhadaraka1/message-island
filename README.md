@@ -41,6 +41,8 @@ Measured by GitHub on 31 Dec 2026 on clean computers (Windows Server 2025, Ubunt
 | Processor time at rest | none measured in 20 s | none measured in 10 s | 0.06 s in 20 s |
 | From the notification to the island | 0.08 s (slowest of 10: 0.13 s) | 0.02 s (one try on another machine) | 0.15 s (slowest of 6: 0.21 s), until the text was read |
 
+The time for Windows is for Windows' own notifications. From a made-up banner like the one that Teams draws itself, it was 0.19 s (slowest of 5: 0.40 s, on 1 Jan 2027).
+
 On Windows the app hands back the memory for painting whenever nothing is shown, so the number at rest says little; its own memory was 7.4 MB. The Mac misses the goal of 30 MB. Teams' own delay comes before all of this and can't be changed from here.
 
 ## Build it yourself

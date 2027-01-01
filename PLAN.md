@@ -111,7 +111,7 @@ Measure, and write real numbers with the machine they were measured on. Never pu
   its title, and reads it through UI Automation. `popup.rs` finds the message by what is text and where it stands. Nobody has published how
   the real banner is built, so this was only tried with a banner made for the test (`test/teams`, a real WebView2 window).
 - The menu can write a report of Teams' windows and the last banners with all texts blanked out, to adjust this to the real ones.
-- The page inside only becomes readable when somebody asks for it, so the first banner takes longer. The toast way stays for the web app.
+- The page inside only becomes readable when somebody asks for it, so the first banner takes longer. Measured with the made-up one: 0.19 s from the banner to the card, the slowest of 5 took 0.40 s. The toast way stays for the web app.
 
 ### What macOS does (item 2.3, tried on GitHub's Macs on 31 Dec 2026)
 
