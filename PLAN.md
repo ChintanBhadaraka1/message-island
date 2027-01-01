@@ -162,7 +162,7 @@ Take the first item that is not ticked.
 ### Phase 6: wishes of the owner
 - [x] 6.1 Only chosen people and groups: a star in the list, a file with names, and a switch
 - [x] 6.2 Windows: read the banner that the Teams app draws itself, and a report for the case that it doesn't work
-- [ ] 6.3 Release 0.10.0 as a beta and link its files
+- [x] 6.3 Release 0.10.0 as a beta and link its files
 
 ## Assumptions
 
